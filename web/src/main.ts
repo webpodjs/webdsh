@@ -7,7 +7,8 @@ import { applyIndexInjections } from "@deepseek-ai/dsh-client-web/injections";
 import type { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
 import { installCarrier, podWebSocketFactory, signIn } from "./carrier";
-import { HOST_ORIGIN, startHost } from "./host";
+import { askForApiKey, vault } from "./credentials";
+import { DEFAULT_PROFILE, HOST_ORIGIN, startHost } from "./host";
 import { addHostTree } from "./hostTree";
 import { execution } from "./pods";
 
@@ -42,10 +43,13 @@ pod.then((p) => {
  */
 (globalThis as { __WEBDSH__?: unknown }).__WEBDSH__ = { pod };
 
+// The DeepSeek API key, asked for while the pod boots when none is stored (it needs no Host).
+vault.then(askForApiKey).catch((e) => console.error("[webdsh] sign-in:", e));
+
 const host = (async () => {
 	const p = await pod;
 	const manifest = await addHostTree(p);
-	const ready = await startHost(p, manifest, params.get("profile") ?? "web");
+	const ready = await startHost(p, manifest, params.get("profile") ?? DEFAULT_PROFILE);
 	await signIn(p, ready.url);
 	return { pod: p, origin: HOST_ORIGIN, ready };
 })();

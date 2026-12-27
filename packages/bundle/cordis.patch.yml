@@ -1,0 +1,54 @@
+# The webdsh bundle patch: applied after dsh-base and dsh-web-app.
+#
+# The Host runs as a process inside a browser pod, started by the page. This
+# layer swaps the providers that assume a machine of the user's own for ones
+# backed by the page, and turns off what has no meaning there.
+#
+# Row ids are those of the pinned DeepSeek Harness release; a patch naming an
+# id that release lacks only warns, so check this file against
+# `dsh --profile webdsh --dump-config` after each upgrade.
+
+# ── credentials: the page's vault instead of $DSH_HOME/.credentials.yaml ───
+#
+# A patch cannot rename a row's plugin, so the file-backed provider is turned
+# off and the browser one inserted. Values live in the page's IndexedDB,
+# encrypted under a non-extractable key; the Host asks for them over its IPC
+# channel to the page, one operation at a time, and never writes them to the
+# pod's file system, where the model's shell commands could read them.
+
+- id: credentials
+  disabled: true
+
+- insert:
+    - id: credentials-browser
+      name: '@webdsh/dsh-credentials-browser'
+      config:
+        requestTimeoutMs: 10000
+        maxWriteAttempts: 8
+
+# ── WebDSH's own plugins ───────────────────────────────────────────────────
+#
+# Rows of this bundle, not bundles of the profile: a profile's bundle packages
+# are left out of the packages its rows can import, so a plugin that is its own
+# bundle would not load. Each is a dependency of this bundle.
+
+# Previews of the pod's web servers beside the conversation, and open_preview.
+- insert:
+    - id: webdsh-preview
+      name: '@webdsh/dsh-preview'
+
+# "Open in WebCode": a copy of the session's folder in WebCode.
+- insert:
+    - id: webdsh-open-in-webcode
+      name: '@webdsh/dsh-open-in-webcode'
+
+# ── rows that act on the user's own machine ───────────────────────────────
+
+# Opens files in applications installed on the Host's operating system; a
+# pod has none the user can see.
+- id: open-in-app
+  disabled: true
+
+- id: ui-open-in-app
+  disabled: true
+

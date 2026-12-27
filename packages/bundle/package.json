@@ -1,0 +1,32 @@
+{
+  "name": "@webdsh/dsh-bundle",
+  "version": "0.1.0",
+  "description": "The webdsh bundle: the browser-page layer over the DeepSeek Harness web profile",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "cordis.patch.yml",
+    "profile.json"
+  ],
+  "exports": {
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./profile.json": "./profile.json",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@webdsh/dsh-credentials-browser": "0.1.0",
+    "@webdsh/dsh-open-in-webcode": "0.1.0",
+    "@webdsh/dsh-preview": "0.1.0"
+  },
+  "scripts": {
+    "smoke": "node test/boot-smoke.mjs"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.0.0"
+  }
+}

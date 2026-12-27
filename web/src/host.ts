@@ -1,7 +1,9 @@
 // The Host: DeepSeek Harness's Host plugin tree, a host process of the pod (host/webdsh-host.mjs, in the tree at its
 // prefix). It listens on a port of the pod; once it does it writes a line READY_MARK + JSON to its stdout, with its
 // launch URL and the index injections the Client's boot needs (host/webdsh-host.mjs).
-import type { Pod } from "@webpodjs/sdk";
+import type { Pod, PodProcess } from "@webpodjs/sdk";
+import profileTemplate from "../../packages/bundle/profile.json";
+import { type HostChannel, serveCredentials, vault } from "./credentials";
 import type { TreeManifest } from "./hostTree";
 
 /** The Host's port in the pod (dsh.json). */
@@ -25,13 +27,40 @@ export interface HostReady {
 
 const log = (...args: unknown[]) => console.info("[webdsh] host:", ...args);
 
+/** The profile the page starts the Host with unless ?profile= names another (packages/bundle). */
+export const DEFAULT_PROFILE = "webdsh";
+
+/**
+ * Writes the webdsh profile's manifest into the Host's home the first time: the profile directory is the Host's own
+ * from then on (DeepSeek Harness rewrites its manifest and installs plugins there).
+ */
+async function initProfile(pod: Pod, profile: string): Promise<void> {
+	if (profile !== DEFAULT_PROFILE) return;
+	const dir = HOST_HOME + "/.dsh/profiles/" + profile;
+	try {
+		await pod.fs.stat(dir + "/package.json");
+		return;
+	} catch (e) {
+		if ((e as { code?: string }).code !== "ENOENT") throw e;
+	}
+	await pod.fs.mkdir(dir, { recursive: true });
+	await pod.fs.writeFile(dir + "/package.json", JSON.stringify(profileTemplate, null, 2) + "\n");
+}
+
 /** Starts the Host: resolves once it listens, with what it said. */
-export async function startHost(pod: Pod, manifest: TreeManifest, profile = "web"): Promise<HostReady> {
+export async function startHost(pod: Pod, manifest: TreeManifest, profile = DEFAULT_PROFILE): Promise<HostReady> {
 	const t0 = performance.now();
-	const p = pod.spawn("node", [manifest.prefix + "/webdsh-host.mjs", "--profile", profile, "--port", String(HOST_PORT)], {
-		cwd: "/workspace",
-		env: { HOME: HOST_HOME },
-	});
+	const [credentials] = await Promise.all([vault, initProfile(pod, profile)]);
+	// Its credentials come from the page's vault over its IPC channel (credentials.ts), so the Host has one.
+	// (`ipc` is the SDK's from 0.6.2 on.)
+	const options = { cwd: "/workspace", env: { HOME: HOST_HOME }, ipc: true } as Parameters<Pod["spawn"]>[2];
+	const p = pod.spawn("node", [manifest.prefix + "/webdsh-host.mjs", "--profile", profile, "--port", String(HOST_PORT)], options) as PodProcess & { ipc?: HostChannel };
+	if (!p.ipc) {
+		void p.kill("SIGKILL");
+		throw new Error("this WebPod SDK cannot give the Host an IPC channel (spawn's ipc option: 0.6.2 or later)");
+	}
+	const stopServing = serveCredentials(credentials, p.ipc);
+	void p.exit.finally(stopServing).catch(() => {});
 	const td = new TextDecoder();
 	let ready!: (r: HostReady) => void, failed!: (e: Error) => void;
 	const result = new Promise<HostReady>((resolve, reject) => { ready = resolve; failed = reject; });
