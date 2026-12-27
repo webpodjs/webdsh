@@ -9,6 +9,8 @@ Shows the workspace's web servers beside the conversation.
 
 The Client half reaches the pod through the page's `globalThis.__WEBDSH__.pod` (`src/client/page-pod.ts`).
 
+The package is a DSH bundle: its `cordis.patch.yml` inserts the row `webdsh-preview` (`@webdsh/dsh-preview`), so a profile lists the package in its `bundles`; where the package is not installed, DSH skips the bundle and reports it rather than failing to start.
+
 ## Limits
 
 - `open_preview` waits at most 30 s for the port and 10 s for the page (`src/host/probe.ts`).

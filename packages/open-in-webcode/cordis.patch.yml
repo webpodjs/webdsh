@@ -1,0 +1,3 @@
+- insert:
+    - id: webdsh-open-in-webcode
+      name: '@webdsh/dsh-open-in-webcode'

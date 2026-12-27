@@ -7,6 +7,8 @@
 
 The page must not send `Cross-Origin-Opener-Policy: same-origin`, or the handoff page cannot reach it.
 
+The package is a DSH bundle: its `cordis.patch.yml` inserts the row `webdsh-open-in-webcode` (`@webdsh/dsh-open-in-webcode`), so a profile lists the package in its `bundles`; where the package is not installed, DSH skips the bundle and reports it rather than failing to start.
+
 ## Limits
 
 - A copy leaves out `node_modules`, `.git`, symbolic links and files over 5 MB, and stops at 2000 files or 50 MB (`src/client/collect.ts`).
