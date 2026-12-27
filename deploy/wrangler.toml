@@ -1,0 +1,39 @@
+# WebDSH's site (README.md): the page, the web frontend's files and the packed Host tree as static assets
+# (dist/public, build.sh), and a Worker for the page itself (src/worker.js). The top level deploys to any account
+# (workers.dev); env.production is dsh.webpod.top's, env.staging staging's (deploy.sh, README.md "Deploy").
+# Not production's name: a deploy of the top level in WebDSH's account leaves dsh.webpod.top's Worker alone.
+name = "webdsh-dev"
+main = "src/worker.js"
+compatibility_date = "2026-08-01"
+
+# Answered before the Worker runs, with the headers in _headers; the page comes to the Worker (run_worker_first), and
+# so does a path that is not a file (404).
+[assets]
+directory = "dist/public"
+binding = "ASSETS"
+html_handling = "none"
+run_worker_first = ["/", "/index.html"]
+
+[vars]
+# The execution origins the page frames (its CSP's frame-src), separated by spaces: the build's (WEBDSH_EXEC_URL's) and
+# the one on WebDSH's own site (WEBDSH_EXEC_SAME_SITE_URL's), deploy.sh's defaults.
+EXEC_ORIGINS = "https://webpodexec.top https://exec.webpod.top"
+
+# dsh.webpod.top. Variables are not inherited by an environment: the same ones.
+[env.production]
+name = "webdsh"
+workers_dev = false
+routes = [{ pattern = "dsh.webpod.top", custom_domain = true }]
+
+[env.production.vars]
+EXEC_ORIGINS = "https://webpodexec.top https://exec.webpod.top"
+
+# Staging: a Worker of its own on dsh-staging.webpod.top (webpod.top's site, as the same-site execution origin
+# exec.webpod.top requires) and on workers.dev.
+[env.staging]
+name = "webdsh-staging"
+workers_dev = true
+routes = [{ pattern = "dsh-staging.webpod.top", custom_domain = true }]
+
+[env.staging.vars]
+EXEC_ORIGINS = "https://webpodexec.top https://exec.webpod.top"

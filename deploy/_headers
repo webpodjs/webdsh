@@ -1,0 +1,25 @@
+# Headers of WebDSH's static assets (build.sh copies this file into dist/public). The page itself (/ and /index.html) is
+# the Worker's (src/worker.js), whose headers depend on the browser. Rules that match a path add up, so every header
+# is set by one rule only.
+/*
+  # The page is cross-origin isolated (Document-Isolation-Policy or COOP and COEP): everything it loads is its own.
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin
+  X-Content-Type-Options: nosniff
+# What these paths name never changes (a content hash in them: the page's and the web frontend's builds, the Host
+# tree's chunks and index, pack/pack.mjs); the rest (the tree's dsh-tree.json, the service worker, the manifest and the
+# icons) is revalidated.
+/*
+  Cache-Control: no-cache
+/webdsh/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+/dsh/dsh-tree.*.gz
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+/dsh/dsh-tree-index.*.json.gz
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
