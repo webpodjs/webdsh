@@ -1,0 +1,3 @@
+- insert:
+    - id: webdsh-preview
+      name: '@webdsh/dsh-preview'
