@@ -15,6 +15,13 @@ const { runCli } = await import("/opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.
 t("bin loaded");
 if (timing) {
   const write = process.stdout.write.bind(process.stdout);
-  process.stdout.write = (chunk, ...rest) => { if (String(chunk).includes("dsh web:")) t("listening"); return write(chunk, ...rest); };
+  process.stdout.write = (chunk, ...rest) => {
+    if (String(chunk).includes("dsh web:")) {
+      t("listening");
+      // DSH_POC_EXIT=1: end there (WebPod's WEBPOD_HOST_STATS reports a process at its exit).
+      if (process.env.DSH_POC_EXIT === "1") setImmediate(() => process.exit(0));
+    }
+    return write(chunk, ...rest);
+  };
 }
 await runCli();
