@@ -13,6 +13,7 @@ The page loads DSH's web Client (its released web frontend, unchanged) at once, 
 | `dsh.json` | the DSH release (its npm packages and version), where the Host tree is in the pod, the Host's port |
 | `pack/` | `pack.mjs`: installs the release and packs it with `host/` into a read-only tree for host processes (chunked, gzipped) |
 | `host/` | what runs in the pod: `webdsh-host.mjs`, the Host launcher |
+| `packages/` | WebDSH's own DSH plugins (npm packages, `@webdsh/dsh-<name>`), packed into the Host tree's `node_modules` |
 | `web/` | the page (a Vite app): the web frontend's files, the pod's boot, the Host's start and the Client's carrier to it |
 | `docs/` | [architecture](docs/architecture.md) |
 

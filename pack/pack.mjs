@@ -55,6 +55,8 @@ const SKIP = [
   /(^|\/)node_modules\/@vscode\/ripgrep-[^/]+\//,
   // LibreOffice in WebAssembly (the desktop's document conversion): not in a web page's tab.
   /(^|\/)node_modules\/@deepseek-ai\/libreoffice-kit-wasm\//,
+  // Chrome DevTools' front end, for the inspector profile's.
+  /(^|\/)node_modules\/@deepseek-ai\/dsh-experimental-inspector\/lib\/devtools\//,
   // TypeScript sources a package ships beside its build.
   /(^|\/)node_modules\/zod\/src\//,
   // The page serves the web frontend itself (web/): the Host reads its index.html only.
@@ -70,6 +72,7 @@ const walk = (base, dir, into = "") => {
   for (const name of readdirSync(dir).sort()) {
     const abs = join(dir, name), rel = (into ? into + "/" : "") + relative(base, abs).split("\\").join("/"), st = lstatSync(abs);
     if (SKIP.some((re) => re.test(rel) || re.test(rel + "/"))) continue;
+    if (st.isDirectory() && into && dir === base && (name === "node_modules" || name === "src")) continue;
     if (st.isDirectory()) walk(base, abs, into);
     else if (st.isSymbolicLink()) files.push([rel, Buffer.from(readlinkSync(abs)), 0o120777]);
     else if (st.isFile()) files.push([rel, readFileSync(abs), st.mode & 0o111 ? 0o100755 : 0o100644]);
@@ -83,6 +86,24 @@ for (const name of readdirSync(HOST)) {
   byPath.set(name, [name, readFileSync(abs), 0o100644]);
 }
 for (const p of PLACEHOLDERS) byPath.set(p, [p, Buffer.alloc(0), 0o100644]);
+// WebDSH's own DSH plugins (packages/*, built): each in node_modules under its name, with the files its package.json
+// lists (all but node_modules/ and src/ when it lists none). A plugin is a dependency of the profile that loads it.
+const PACKAGES = join(root, "packages");
+for (const dir of existsSync(PACKAGES) ? readdirSync(PACKAGES).sort() : []) {
+  const pkgDir = join(PACKAGES, dir);
+  if (!existsSync(join(pkgDir, "package.json"))) continue;
+  const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
+  const listed = pkg.files ? ["package.json", ...pkg.files] : undefined;
+  const into = "node_modules/" + pkg.name;
+  const before = files.length;
+  walk(pkgDir, pkgDir, into);
+  for (const f of files.splice(before)) {
+    const rel = f[0].slice(into.length + 1);
+    if (/^(node_modules|src)\//.test(rel)) continue;
+    if (listed && !listed.some((p) => rel === p || rel.startsWith(p.replace(/\/?\*\*?.*$/, "").replace(/\/$/, "") + "/") || new RegExp("^" + p.replace(/[.+^$()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\0").replace(/\*/g, "[^/]*").replace(/\0/g, ".*") + "$").test(rel))) continue;
+    byPath.set(f[0], f);
+  }
+}
 
 // npm nests a copy of a package under each dependent that wants another version than the hoisted one: hundreds of
 // copies of one zod. A copy whose files are the same as an earlier one's becomes a link to that one (host processes
