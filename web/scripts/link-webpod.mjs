@@ -55,6 +55,14 @@ for (const [from, to] of PARTS) {
   rmSync(join(WEB, to), { recursive: true, force: true });
   cpSync(join(src, from), join(WEB, to), { recursive: true });
 }
+// A checkout without clang's wasm32 target (Apple's clang) builds host exec without its brotli and zstd codecs; a process
+// that needs one then fails (DeepSeek Harness's first turn, say). The release's are of the same sources.
+for (const codec of ["brotli.wasm", "zstd.wasm"]) {
+  const to = join(WEB, ".webpod/host-exec", codec), release = join(KEEP, ".webpod/host-exec", codec);
+  if (existsSync(to) || !existsSync(release)) continue;
+  cpSync(release, to);
+  console.error("link-webpod: " + codec + " is not built (no clang wasm32 target): the release's");
+}
 const versionFile = join(WEB, "node_modules/@webpodjs/sdk/dist/version.js");
 writeFileSync(versionFile, readFileSync(versionFile, "utf8").replace(/VERSION = "[^"]*"/, "VERSION = " + JSON.stringify(version)));
 // (Vite's prebundled dependencies are of the SDK that was there)

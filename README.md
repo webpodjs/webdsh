@@ -37,7 +37,7 @@ npm run dev
 npm run link-webpod -- --restore      # back to the release web/webpod.json pins
 ```
 
-`--no-build` copies what the checkout already built. The copy says it is the pinned release. A build from source says 0.0.0, and an SDK of 0.0.0 has no default preview origin (`Pod.defaultPreviewRelay`), so `bootPod` would register WebPod's preview service worker (`webpod-sw.js`) at the page's scope. That worker would replace WebDSH's own (`webdsh-sw.js`), and the Client's requests to the Host would then fail with 404. Released SDKs use their own preview origins and do not register it.
+`--no-build` copies what the checkout already built. A checkout built without clang's wasm32 target (Apple's clang has no `wasm-ld`) has no `brotli.wasm` or `zstd.wasm` in host exec, and a process that needs either fails, DeepSeek Harness's first turn included. `link-webpod` then copies those two codecs from the release, which builds them from the same sources. The copy says it is the pinned release. A build from source says 0.0.0, and an SDK of 0.0.0 has no default preview origin (`Pod.defaultPreviewRelay`), so `bootPod` would register WebPod's preview service worker (`webpod-sw.js`) at the page's scope. That worker would replace WebDSH's own (`webdsh-sw.js`), and the Client's requests to the Host would then fail with 404. Released SDKs use their own preview origins and do not register it.
 
 ## End-to-end tests
 
