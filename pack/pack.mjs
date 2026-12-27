@@ -55,7 +55,9 @@ const SKIP = [
   /\.node$/, /\.map$/, /\.d\.[cm]?ts$/, /(^|\/)(test|tests|__tests__|docs|\.github)\//,
   // Prebuilt native programs and libraries.
   /(^|\/)node_modules\/node-pty\/(build|prebuilds|deps|third_party)\//, /(^|\/)node_modules\/@img\//, /(^|\/)node_modules\/@koromix\/koffi-[^/]+\//,
-  /(^|\/)node_modules\/sherpa-onnx[^/]*\//, /(^|\/)node_modules\/@deepseek-ai\/node-addon-system-[^/]+\/bin\/landlock-run$/,
+  // (not node-addon-system's landlock-run: WebPod's host exec runs DSH's sandboxed commands under its own rules when a
+  // host process starts that launcher, which it knows by its path and its ELF header)
+  /(^|\/)node_modules\/sherpa-onnx[^/]*\//,
   /(^|\/)node_modules\/@vscode\/ripgrep-[^/]+\//,
   // LibreOffice in WebAssembly (the desktop's document conversion): not in a web page's tab.
   /(^|\/)node_modules\/@deepseek-ai\/libreoffice-kit-wasm\//,
