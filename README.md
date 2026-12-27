@@ -49,8 +49,8 @@ npx playwright install chromium   # once
 npm run e2e
 ```
 
-- **boot**: the pod boots, the Host listens, the Client boots on it, and its connection to the Host holds. The Host's start needs no Linux (the guest stays `none`).
-- **conversation**, only with `DEEPSEEK_API_KEY` set: stores the key with the Client's own form and picks `/workspace` as the workspace. It then asks the agent to write and read back a file, serve it on a port, and call `open_preview`. It checks that the file is in the pod's workspace and that the Browser tab shows the page. The key is read from the environment only. It is typed into the form, never written to a file or a log.
+- **boot**: the pod boots, the sign-in panel is closed with "Later", the Host listens, the Client boots on it, and its connection to the Host holds. The Host's start needs no Linux (the guest stays `none`).
+- **conversation**, only with `DEEPSEEK_API_KEY` set: stores the key with the page's sign-in panel (which checks it against api.deepseek.com) and picks `/workspace` as the workspace. It then asks the agent to write and read back a file, serve it on a port, and call `open_preview`. It checks that the file is in the pod's workspace and that the Browser tab shows the page. The key is read from the environment only. It is typed into the panel, never written to a file or a log.
 
 The first run packs the Host tree (`node pack/pack.mjs`) if `dist/dsh-pack` is not there. Behind a TLS-inspecting egress gateway, set `PW_IGNORE_HTTPS_ERRORS=1`.
 

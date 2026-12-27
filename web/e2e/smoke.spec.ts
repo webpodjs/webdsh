@@ -1,8 +1,8 @@
 // WebDSH's smoke test: the page boots the pod, starts the Host in it and the Client on it, and the Client's connection
 // to the Host holds; with DEEPSEEK_API_KEY set, one conversation that uses the file tools and open_preview.
 //
-// The key is read from the environment only: it is typed into the Client's own form (a password field), never written
-// to a file or logged; with it set the tests keep no trace (playwright.config.ts), which would have it.
+// The key is read from the environment only: it is typed into the page's sign-in panel (a password field), never
+// written to a file or logged; with it set the tests keep no trace (playwright.config.ts), which would have it.
 import { expect, test, type Page } from "@playwright/test";
 
 /** The page's console, and waits for WebDSH's own lines ([webdsh] ...): a line that says the page failed fails them. */
@@ -26,12 +26,32 @@ function watch(page: Page) {
   };
 }
 
-/** Loads the page, waits for the Host and the Client, and dismisses what the Client shows a new user first. */
-async function boot(page: Page) {
+/**
+ * Loads the page, answers its sign-in panel (the DeepSeek API key: stored with key, else "Later"), waits for the Host
+ * and the Client, and dismisses what the Client shows a new user first.
+ */
+async function boot(page: Page, key?: string) {
   const log = watch(page);
   const host = log.until(/^\[webdsh\] host: \S+ listening on \d+ after \d+ ms$/);
   const client = log.until(/^\[webdsh\] Client boot after \d+ ms$/);
   await page.goto("./");
+  // (shown at the page's start while the vault has no key: always, in a test's new browser context)
+  const panel = page.locator(".webdsh-signin");
+  await expect(panel).toBeVisible();
+  if (key) {
+    await panel.getByLabel("DeepSeek API key", { exact: true }).fill(key);
+    await panel.getByRole("button", { name: "Save", exact: true }).click();
+    // (it checks the key against api.deepseek.com first; what it says when that fails)
+    const error = panel.getByRole("alert");
+    const said = await Promise.race([
+      panel.waitFor({ state: "detached", timeout: 60_000 }).then(() => ""),
+      error.waitFor({ timeout: 60_000 }).then(() => error.innerText(), () => new Promise<string>(() => {})),
+    ]);
+    if (said) throw new Error("the sign-in panel: " + said);
+  } else {
+    await panel.getByRole("button", { name: "Later", exact: true }).click();
+    await expect(panel).toHaveCount(0);
+  }
   const times = { host: Number(/after (\d+) ms/.exec(await host)![1]), client: Number(/after (\d+) ms/.exec(await client)![1]) };
   test.info().annotations.push({ type: "boot", description: "Host listening after " + times.host + " ms, Client boot after " + times.client + " ms" });
   // DeepSeek Harness's preview notice, the first time: shown a while after the boot, over whatever is there then
@@ -57,8 +77,7 @@ test("conversation: file tools and open_preview (DEEPSEEK_API_KEY)", async ({ pa
   const key = process.env.DEEPSEEK_API_KEY;
   test.skip(!key, "DEEPSEEK_API_KEY is not set");
   test.setTimeout(420_000);
-  await boot(page);
-  await signIn(page, key!);
+  await boot(page, key);
   await chooseWorkspace(page, "/workspace");
 
   const marker = "webdsh-e2e-" + Math.random().toString(36).slice(2, 10);
@@ -100,22 +119,6 @@ async function untilDone(page: Page, what: string, timeout: number, check: () =>
     if (Date.now() > end) throw new Error("waiting for " + what + ": not there after " + timeout / 1000 + " s");
     await page.waitForTimeout(2000);
   }
-}
-
-/** Stores the API key with the Client's own form: "Add API Key" of the first-run dialog, else of the account menu's "Sign in". */
-async function signIn(page: Page, key: string) {
-  const add = page.getByRole("button", { name: "Add API Key" });
-  // (the first-run dialog comes once the Client knows there is no key: a while after the boot)
-  if (!(await add.waitFor({ timeout: 30_000 }).then(() => true, () => false))) {
-    await page.getByRole("button", { name: "Account menu" }).click();
-    await page.getByRole("menuitem", { name: "Sign in" }).click();
-  }
-  await add.click({ timeout: 30_000 });
-  // (a password field: no textbox role)
-  const field = page.getByLabel("API key", { exact: true });
-  await field.fill(key, { timeout: 30_000 });
-  await page.getByRole("button", { name: "Save and continue" }).click();
-  await expect(field).toHaveCount(0, { timeout: 60_000 });
 }
 
 /** Picks a directory of the pod as the new session's workspace. */
