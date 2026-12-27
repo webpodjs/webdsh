@@ -28,9 +28,31 @@ cd web && npm install && npm run dev     # http://localhost:8090
 
 ### With a WebPod built from source
 
-To try WebPod changes before they are released, copy its builds over the released ones: `packages/sdk/dist` to `web/node_modules/@webpodjs/sdk/dist`, `packages/host-exec/dist` to `web/.webpod/host-exec`. Then restart `npm run dev` with `web/node_modules/.vite` removed.
+To try WebPod changes before they are released (its `develop` branch, a pull request), point the page at a checkout of webpodjs/webpod:
 
-An SDK built from source says it is version 0.0.0 and has no default preview origin (`Pod.defaultPreviewRelay`), so `bootPod` registers WebPod's preview service worker (`webpod-sw.js`) at the page's scope. That worker replaces WebDSH's own (`webdsh-sw.js`), and the Client's requests to the Host then fail with 404. Released SDKs use their preview origins and do not register it. To work around this, set the copy's version to the released one it replaces: `export const VERSION = "0.6.1";` in `web/node_modules/@webpodjs/sdk/dist/version.js`.
+```sh
+cd web
+npm run link-webpod -- ../../webpod   # builds its SDK, Vite plugin and host exec; copies them over the release's
+npm run dev
+npm run link-webpod -- --restore      # back to the release web/webpod.json pins
+```
+
+`--no-build` copies what the checkout already built. The copy says it is the pinned release. A build from source says 0.0.0, and an SDK of 0.0.0 has no default preview origin (`Pod.defaultPreviewRelay`), so `bootPod` would register WebPod's preview service worker (`webpod-sw.js`) at the page's scope. That worker would replace WebDSH's own (`webdsh-sw.js`), and the Client's requests to the Host would then fail with 404. Released SDKs use their own preview origins and do not register it.
+
+## End-to-end tests
+
+`web/e2e/` has Playwright tests of the page in Chromium. They run against the dev server, on whichever WebPod the page has: the release, or a checkout linked as above.
+
+```sh
+cd web
+npx playwright install chromium   # once
+npm run e2e
+```
+
+- **boot**: the pod boots, the Host listens, the Client boots on it, and its connection to the Host holds. The Host's start needs no Linux (the guest stays `none`).
+- **conversation**, only with `DEEPSEEK_API_KEY` set: stores the key with the Client's own form and picks `/workspace` as the workspace. It then asks the agent to write and read back a file, serve it on a port, and call `open_preview`. It checks that the file is in the pod's workspace and that the Browser tab shows the page. The key is read from the environment only. It is typed into the form, never written to a file or a log.
+
+The first run packs the Host tree (`node pack/pack.mjs`) if `dist/dsh-pack` is not there. Behind a TLS-inspecting egress gateway, set `PW_IGNORE_HTTPS_ERRORS=1`.
 
 ## License
 

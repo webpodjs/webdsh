@@ -8,12 +8,14 @@
     "build": "node scripts/fetch-webpod.mjs && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test execOrigin.test.ts routes.test.ts"
+    "test": "node --test execOrigin.test.ts routes.test.ts",
+    "link-webpod": "node scripts/link-webpod.mjs",
+    "e2e": "playwright test"
   },
-  "dependencies": {},
   "devDependencies": {
     "@deepseek-ai/dsh-client-web": "0.2.1-rc.1",
     "@deepseek-ai/dsh-web-frontend": "0.2.1-rc.1",
+    "@playwright/test": "1.57",
     "@types/node": "^24.19.4",
     "@webpodjs/sdk": "0.6.1",
     "@webpodjs/vite-plugin": "0.6.1",
