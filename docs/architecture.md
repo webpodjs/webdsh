@@ -1,0 +1,43 @@
+# Architecture
+
+WebDSH is DeepSeek Harness's two halves, split as DSH's desktop app splits them, with a pod where the desktop app has a Node process:
+
+```
+WebDSH page (the app's origin)
+ ├─ DSH Client: the released web frontend (@deepseek-ai/dsh-web-frontend's dist/), unchanged
+ │     └─ carrier: HTTP through the page's service worker → pod.fetch; WebSockets → pod.net.webSocket
+ └─ WebPod pod (the execution origin's frame)
+      └─ host process: node /opt/dsh/webdsh-host.mjs → DSH's Host plugin tree, its web application on 127.0.0.1:7860
+```
+
+## The Host tree
+
+`pack/pack.mjs` installs the DSH release `dsh.json` names (`npm install --omit=dev --ignore-scripts`, Linux packages) into `.dsh-stage/` and packs it, with `host/`'s files at its root, into a read-only tree in host-exec's format (WebCode's `server/pack.mjs` writes the same): `dist/dsh-pack/dsh-tree.json`, its gzipped chunks of whole entries and an index. Left out: native code (`.node` files, prebuilt programs: WebPod's Node loads none; the addons it has bindings or stand-ins for are found by their paths), source maps, type declarations, tests, LibreOffice's WebAssembly build, and the web frontend's files but its `index.html` (the page serves them). Nested copies of a package identical to an earlier one become links to it.
+
+The page serves the tree under `/dsh/`. It reads the chunks it has kept in the Cache API (by their hashes) and downloads the others from its start, and adds the tree to the pod's host processes once the pod is up (`pod.hostExec.addTree`): host processes see it at `/opt/dsh`.
+
+## The page's boot
+
+`web/index.html` is the web frontend's `index.html` with two things ahead of its own head (`vite.config.ts`, `dshFrontend`), as the desktop app's web document has it:
+
+1. the Client's boot gate, `globalThis.__DSH_BOOT_READY__`: the frontend's entry waits for it before it boots the Client;
+2. `src/main.ts`, which at once
+   - boots the pod (`guest: "on-demand"`, `hostExec: { node: true }`, `waitFor: "host"`; in the execution origin `src/execOrigin.ts` chooses, as WebCode does),
+   - registers the service worker (`public/webdsh-sw.js`),
+   - and, once the pod is up, adds the Host tree, starts the Host (`src/host.ts`), signs in with its launch URL, sets the Client's transport global (`__DSH_TRANSPORT__`) and applies the Host's index injections. Then the gate opens and the Client boots.
+
+The Host (`host/webdsh-host.mjs`) boots a DSH profile (`web` by default; `?profile=`) as the desktop app's Host process does, its web application listening on `127.0.0.1:7860` in the pod. Once it listens it writes `\x1eWEBDSH-READY {port, url, injections}` to its stdout: its launch URL and the webserver's index injections (the rows the served `index.html` would carry: the module loader's queue, the Host's plugin bundles, the theme).
+
+## The carrier
+
+The Host's web application authenticates the Client with a cookie: its launch URL (`/?token=`) answers with a session cookie, which every request and WebSocket of the Client then carries.
+
+- **HTTP**: the Client's requests for the Host's paths (`src/routes.ts`: `/api/`, `/plugins/`, `/connect`, `/open-in-app/`, `/inspector/`), from `fetch`, `EventSource`, `<script>` and `<img>` alike, go to the service worker, which hands each to the page (`src/carrier.ts`). The page sends it to the Host with `pod.fetch` (without the browser's `Origin`, `Referer`, `Cookie` and `Sec-*` headers) and streams the answer back. This is the desktop app's protocol handler, in a service worker.
+- **WebSockets** (the Remote stream, `/api/remote.mux`): the Client's WebSocket factory (`__DSH_TRANSPORT__.createWebSocket`), `pod.net.webSocket`, with `streamBaseUrl` the Host's origin in the pod.
+- **Cookies**: WebPod's pod cookie jar, which `pod.fetch` and `pod.net.webSocket` share: `signIn` gets the session cookie into it.
+
+`__DSH_TRANSPORT__.ownsHost` is true: the Host runs in the pod this page booted.
+
+## The page's globals
+
+`globalThis.__WEBDSH__ = { pod }`: the pod (a promise of it), for WebDSH's own Client plugins (previews, ports).
