@@ -2,21 +2,27 @@
 // headers of _headers; the Worker answers the page itself (/ and /index.html), whose isolation depends on the browser,
 // and 404 and 405 otherwise.
 
+/** The first Chromium with Document-Isolation-Policy (on desktop). */
+const DIP_CHROMIUM = 137;
+
 /**
- * Whether the browser is Chromium (Chrome, Edge, Opera, Brave...): its client hints name it, or its user agent does
- * (not on iOS and iPadOS, where every browser is WebKit).
+ * Whether the browser isolates a frame by its Document-Isolation-Policy: Chromium (Chrome, Edge, Opera, Brave...) 137
+ * or later on desktop, by its client hints (Sec-CH-UA's "Chromium" brand, Sec-CH-UA-Mobile) or else its user agent.
+ * Not Chromium on Android (no Document-Isolation-Policy there yet), nor any browser on iOS and iPadOS (all WebKit).
  */
-export function isChromium(headers) {
-  const brands = headers.get("Sec-CH-UA");
-  if (brands) return /"Chromium"/.test(brands);
+export function hasDocumentIsolation(headers) {
   const ua = headers.get("User-Agent") ?? "";
-  return /Chrome\/|Chromium\/|Edg\//.test(ua) && !/iPhone|iPad|iPod|CriOS|EdgiOS/.test(ua);
+  if (/Android|iPhone|iPad|iPod|CriOS|EdgiOS/.test(ua) || headers.get("Sec-CH-UA-Mobile") === "?1") return false;
+  const brands = headers.get("Sec-CH-UA");
+  const major = brands ? /"Chromium";\s*v="(\d+)/.exec(brands)?.[1] : /(?:Chrome|Chromium)\/(\d+)\./.exec(ua)?.[1];
+  return Number(major) >= DIP_CHROMIUM;
 }
 
 /**
  * The page's Content Security Policy: its scripts and styles are its own (the web frontend's, the Host's plugin
  * bundles through the carrier) and the inline ones the Host's index injections add, and the web frontend compiles
- * code (eval: 'unsafe-eval'); its frames are the execution
+ * code (eval: 'unsafe-eval'); its requests are its own and the sign-in panel's check of an API key
+ * (api.deepseek.com/models: packages/credentials-browser); its frames are the execution
  * origins (`origins`: EXEC_ORIGINS) and the previews; no site frames it.
  */
 export function pageCsp(origins) {
@@ -26,7 +32,7 @@ export function pageCsp(origins) {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    "connect-src 'self'",
+    "connect-src 'self' https://api.deepseek.com",
     "worker-src 'self' blob:",
     `frame-src ${[...origins, "https://*.webpodsandbox.top"].join(" ")}`,
     "object-src 'none'",
@@ -38,21 +44,21 @@ export function pageCsp(origins) {
 
 /**
  * The page's headers. Its pods run in the execution origin's frame, which must be cross-origin isolated: Chromium
- * isolates it under any page (its Document-Isolation-Policy); Firefox and Safari only under an isolated page (COOP and
- * COEP). Chromium's page gets Document-Isolation-Policy, not COOP: "Open a copy in WebCode" hands files to WebCode's
- * tab, which must reach its opener (packages/open-in-webcode). Other browsers clone the folder's remote instead.
+ * 137+ on desktop isolates it under any page (its Document-Isolation-Policy); other browsers only under an isolated
+ * page (COOP and COEP). There the page gets Document-Isolation-Policy, not COOP: "Open a copy in WebCode" hands files to
+ * WebCode's tab, which must reach its opener (packages/open-in-webcode). Elsewhere it clones the folder's remote.
  * Not stored: WebKit then keeps no page in its back-forward cache, frozen with its pod open.
  */
 export function pageHeaders(req, origins) {
-  const chromium = isChromium(req.headers);
+  const dip = hasDocumentIsolation(req.headers);
   return {
-    ...(chromium ? { "Document-Isolation-Policy": "isolate-and-require-corp" } : { "Cross-Origin-Opener-Policy": "same-origin" }),
+    ...(dip ? { "Document-Isolation-Policy": "isolate-and-require-corp" } : { "Cross-Origin-Opener-Policy": "same-origin" }),
     "Cross-Origin-Embedder-Policy": "require-corp",
     "Cross-Origin-Resource-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": pageCsp(origins),
     "Cache-Control": "no-store",
-    Vary: "Sec-CH-UA, User-Agent",
+    Vary: "Sec-CH-UA, Sec-CH-UA-Mobile, User-Agent",
   };
 }
 

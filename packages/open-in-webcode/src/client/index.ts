@@ -17,10 +17,14 @@ export const name = 'webdsh-open-in-webcode'
 /** Required services. */
 export const inject = ['slots', 'locale', 'sessions']
 
-/** @returns whether this browser is Chromium, whose tabs keep their opener across WebCode's isolation. */
-function isChromium(): boolean {
-  const brands = (navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] } }).userAgentData?.brands
-  return brands?.some(b => b.brand === 'Chromium') ?? false
+/**
+ * @returns whether this page keeps its opener for WebCode's tab: Chromium 137+ on desktop, where the site isolates it
+ * by Document-Isolation-Policy instead of COOP (deploy/src/worker.js); other browsers' page has COOP.
+ */
+function canHandOff(): boolean {
+  const data = (navigator as Navigator & { userAgentData?: { brands?: { brand: string, version: string }[], mobile?: boolean } }).userAgentData
+  const chromium = data?.brands?.find(b => b.brand === 'Chromium')
+  return !!chromium && !data?.mobile && Number(chromium.version) >= 137
 }
 
 /** Register the action in the Session header. */
@@ -30,7 +34,7 @@ export function apply(ctx: Context): void {
   const injected = {
     fs: pageFs(),
     openProject: (project: Parameters<typeof open>[0]) => open(project, { origin: WEBCODE_ORIGIN }),
-    canHandOffFiles: isChromium(),
+    canHandOffFiles: canHandOff(),
     now: () => performance.now(),
   }
   ctx.effect(() => ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({

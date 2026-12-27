@@ -5,6 +5,7 @@
 // read of a file whose chunk is not in yet waits for it. The Host's start set (dsh-tree.json's start: its first chunks)
 // is asked for from the page's start, the other chunks after it, in the background.
 import type { Pod } from "@webpodjs/sdk";
+import { isStaleBuild, showReloadPrompt, StaleBuildError } from "./stale";
 
 /** Where the page serves the packed tree (dsh-tree.json, its index, its chunks). */
 const TREE_URL = new URL("dsh/", document.baseURI).href;
@@ -60,6 +61,8 @@ async function decodeFile(file: TreeFile, data: ArrayBuffer): Promise<Uint8Array
 
 async function fetchBytes(url: string, priority: RequestPriority = "auto"): Promise<ArrayBuffer> {
 	const r = await fetch(url, { priority });
+	// A chunk dsh-tree.json named is gone: a deploy replaced the site's files since the page loaded.
+	if (r.status === 404 || r.status === 410) throw new StaleBuildError(url + ": HTTP " + r.status);
 	if (!r.ok) throw new Error(url + ": HTTP " + r.status);
 	return r.arrayBuffer();
 }
@@ -125,7 +128,11 @@ export async function addHostTree(pod: Pod): Promise<TreeManifest> {
 		entries: entries.map(([p, ...rest]) => [prefix + "/" + p, ...rest]),
 		parts: manifest.chunks.map((c) => ({ offset: c.offset, size: c.rawSize })),
 		load: async (i) => {
-			const bytes = await chunk(manifest, i);
+			// (a chunk a deploy removed fails a read of the Host's, not the page's boot: the page asks to be reloaded here)
+			const bytes = await chunk(manifest, i).catch((e) => {
+				if (isStaleBuild(e)) showReloadPrompt();
+				throw e;
+			});
 			chunks.delete(i);
 			if (--left === 0) log("all " + manifest.chunks.length + " chunks after " + since() + " (" + downloaded + " downloaded)");
 			return bytes;

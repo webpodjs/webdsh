@@ -23,39 +23,50 @@ The page's own headers are the Worker's (`src/worker.js`): they depend on the br
   page (the frame's `Document-Isolation-Policy`), Firefox and Safari only under a cross-origin isolated page. And the
   page must not send `Cross-Origin-Opener-Policy: same-origin` where "Open a copy in WebCode" hands files over: WebCode's
   handoff page reaches its opener, which COOP would cut it off from (Chromium only; other browsers clone the folder's
-  remote instead). So the page has `Document-Isolation-Policy: isolate-and-require-corp` in Chromium (by its client
-  hints, `Sec-CH-UA`, or its user agent) and `Cross-Origin-Opener-Policy: same-origin` elsewhere; both with
-  `Cross-Origin-Embedder-Policy: require-corp`, as every file has. Everything the page loads is its own
-  (`Cross-Origin-Resource-Policy: same-origin`). `Vary: Sec-CH-UA, User-Agent`.
+  remote instead). So the page has `Document-Isolation-Policy: isolate-and-require-corp` in Chromium 137 and later
+  on desktop (by its client hints, `Sec-CH-UA`'s `"Chromium"` version and `Sec-CH-UA-Mobile`, or else its user agent;
+  not on Android, which has no Document-Isolation-Policy yet) and `Cross-Origin-Opener-Policy: same-origin` elsewhere;
+  both with `Cross-Origin-Embedder-Policy: require-corp`, as every file has. The page hands files to WebCode under the
+  same condition (packages/open-in-webcode), and clones the folder's remote elsewhere. Everything the page loads is its
+  own (`Cross-Origin-Resource-Policy: same-origin`). `Vary: Sec-CH-UA, Sec-CH-UA-Mobile, User-Agent`.
 - **Content Security Policy** (the page's): scripts and styles of the site only, and inline ones (the Client's boot
   gate in `index.html`, and the Host's index injections, which the page applies as it boots); `'unsafe-eval'` (the web
-  frontend compiles code) and `'wasm-unsafe-eval'`; requests to the site only (`connect-src 'self'`: the Host is
-  reached through the pod, its HTTP through the service worker); frames of the execution origins (`EXEC_ORIGINS` in
-  `wrangler.toml`, the build's) and of the previews; no site frames the page (`frame-ancestors 'none'`).
+  frontend compiles code) and `'wasm-unsafe-eval'`; requests to the site (`connect-src 'self'`: the Host is
+  reached through the pod, its HTTP through the service worker) and to `https://api.deepseek.com`, where the sign-in
+  panel checks an API key before it stores it (`/models`, packages/credentials-browser); frames of the execution origins (`EXEC_ORIGINS` in
+  `wrangler.toml`, the build's) and of the previews; no site frames the page (`frame-ancestors 'none'`). The zone's Web Analytics must not inject its beacon into the page's HTML (`static.cloudflareinsights.com`, refused by this policy; webpod.top's zone does it for `exec.webpod.top`'s frame today).
 - **Not stored**: the page has `Cache-Control: no-store`, so WebKit keeps it in no back-forward cache, frozen with its
   pod open.
 
 ## The Host tree and caching
 
 - What a path with a content hash names never changes, and is cached for good (`Cache-Control: public,
-  max-age=31536000, immutable`): the page's build (`/webdsh/`), the web frontend's (`/assets/`), the Host tree's
-  chunks (`/dsh/dsh-tree.<hash>.gz`) and its index (`/dsh/dsh-tree-index.<hash>.json.gz`). The rest is revalidated
-  (`no-cache`): `/dsh/dsh-tree.json`, which names the chunks of the deployed build, the service worker, the manifest,
-  the icons.
+  max-age=31536000, immutable`): the page's build (`/webdsh/`), the web frontend's (`/assets/`), both Vite's
+  `<name>-<8 characters>.<ext>`, the Host tree's chunks (`/dsh/dsh-tree.<hash>.gz`) and its index
+  (`/dsh/dsh-tree-index.<hash>.json`). A file under `/webdsh/` or `/assets/` without a hash in its name (the web
+  frontend's `assets/fonts/Montserrat-OFL.txt`) gets a rule of its own from `build.sh`, which revalidates it. The rest
+  is revalidated (`no-cache`): `/dsh/dsh-tree.json`, which names the chunks of the deployed build, the service worker,
+  the manifest, the icons.
 - The page keeps the tree's chunks in the Cache API by their URLs (`web/src/hostTree.ts`) and drops those of other
   builds: a deploy downloads only the chunks that changed.
 - The chunks are gzipped by `pack.mjs` and served as they are (`application/gzip`, no `Content-Encoding`): Cloudflare
   does not compress them again, and the page decodes them. Each is well under the static assets' 25 MiB per file;
   `build.sh` fails on a file over 22 MiB.
 - A deploy replaces the site's files: a tab still open on the former build that has not got its chunks yet fails to
-  get them (404) until it is reloaded.
+  get them (404). The page then asks to be reloaded (`web/src/stale.ts`), as it does when a chunk of its own build is
+  gone (Vite's `vite:preloadError`).
+- The site has no other paths: the web frontend has no routes of its own (no history API; a session is the page's
+  state), and the Host's paths (`/api`, `/plugins`, `/connect`, ...) are the service worker's (`web/src/routes.ts`). Any
+  other path is 404.
 
 ## Storage
 
-Browsers partition a frame's storage by the top-level site: `dsh.webpod.top` and `code.webpod.top` are both
-`webpod.top`'s, so WebDSH's pods are in the same storage of each execution origin as WebCode's. They do not meet: a
-pod is its id's (`webdsh` by default, `?pod=`). The page's own storage (the Cache API's chunks, its service worker)
-is `dsh.webpod.top`'s.
+Browsers partition a frame's storage by the top-level site: `dsh.webpod.top`, `dsh-staging.webpod.top` and
+`code.webpod.top` are all `webpod.top`'s, so their pods are in the same storage of each execution origin, under one
+quota (WebCode's and WebDSH's together). They do not meet: a pod is its id's. WebDSH's default id is by its host
+(`web/src/podId.ts`): `webdsh` on `dsh.webpod.top` (and locally), `webdsh-<the host's first label>` on any other, so
+staging's pod is `webdsh-dsh-staging` and never production's (`?pod=` picks another). The page's own storage (the
+API key vault, the Cache API's chunks, its service worker) is its origin's.
 
 ## Build and check locally
 

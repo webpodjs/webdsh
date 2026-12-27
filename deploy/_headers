@@ -1,14 +1,15 @@
 # Headers of WebDSH's static assets (build.sh copies this file into dist/public). The page itself (/ and /index.html) is
 # the Worker's (src/worker.js), whose headers depend on the browser. Rules that match a path add up, so every header
-# is set by one rule only.
+# is set by one rule only, or detached (!) by a later rule before it sets it again.
 /*
   # The page is cross-origin isolated (Document-Isolation-Policy or COOP and COEP): everything it loads is its own.
   Cross-Origin-Embedder-Policy: require-corp
   Cross-Origin-Resource-Policy: same-origin
   X-Content-Type-Options: nosniff
-# What these paths name never changes (a content hash in them: the page's and the web frontend's builds, the Host
-# tree's chunks and index, pack/pack.mjs); the rest (the tree's dsh-tree.json, the service worker, the manifest and the
-# icons) is revalidated.
+# What these paths name never changes (a content hash in their names: the page's and the web frontend's builds, Vite's
+# <name>-<8 characters>.<ext>; the Host tree's chunks and index, pack/pack.mjs); the rest (the tree's dsh-tree.json,
+# the service worker, the manifest and the icons) is revalidated. build.sh adds a rule for each file under /webdsh/ and
+# /assets/ without a hash in its name, which is revalidated too.
 /*
   Cache-Control: no-cache
 /webdsh/*
@@ -20,6 +21,6 @@
 /dsh/dsh-tree.*.gz
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
-/dsh/dsh-tree-index.*.json.gz
+/dsh/dsh-tree-index.*.json
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
