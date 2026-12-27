@@ -26,7 +26,16 @@ const pod: Promise<Pod> = bootPod({
 	waitFor: "host",
 	...(execution.frame ? { executionOrigin: execution.frame } : {}),
 });
-pod.then(() => log("pod up after " + Math.round(performance.now() - t0) + " ms"), () => {});
+pod.then((p) => {
+	log("pod up after " + Math.round(performance.now() - t0) + " ms");
+	// A command host processes cannot run (a native program, bash) is refused until Linux is up, which it boots: the
+	// commands once it is run there.
+	p.hostExec.on("needsguest", ({ argv, reason }) => {
+		if (p.guestState !== "none") return;
+		log("booting Linux for " + argv.join(" ") + " (" + reason + ")");
+		void p.attachGuest().catch((e) => console.error("[webdsh] Linux:", e));
+	});
+}, () => {});
 
 /**
  * What the page's own code shares with WebDSH's Client plugins: the pod (docs/architecture.md, "The page's globals").

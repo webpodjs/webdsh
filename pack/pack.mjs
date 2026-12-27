@@ -3,7 +3,10 @@
 // format, as WebCode's server/pack.mjs writes it) that host processes see at the prefix, with the Host launcher
 // (host/) beside its node_modules (docs/architecture.md, "The Host tree").
 //
-//   node pack/pack.mjs [--out dist/dsh-pack] [--stage .dsh-stage] [--chunk 4] [--reinstall]
+//   node pack/pack.mjs [--out dist/dsh-pack] [--stage .dsh-stage] [--chunk 4] [--reinstall] [--no-build]
+//
+// --no-build: packages/* as they are (by default each with a build script is built first, npm ci where it has no
+// node_modules).
 //
 // Writes <out>/dsh-tree.json ({ version, prefix, files, size, sha256, chunks, index }), the chunks
 // (dsh-tree.<sha256 prefix>.gz: whole entries each, gzipped; chunks[i] = { url, size, sha256, encoding, offset,
@@ -25,6 +28,7 @@ const { values: opt } = parseArgs({
     stage: { type: "string", default: join(root, ".dsh-stage") },
     chunk: { type: "string", default: "4" },
     reinstall: { type: "boolean", default: false },
+    "no-build": { type: "boolean", default: false },
   },
 });
 const prefix = dsh.prefix.replace(/\/$/, "");
@@ -93,6 +97,11 @@ for (const dir of existsSync(PACKAGES) ? readdirSync(PACKAGES).sort() : []) {
   const pkgDir = join(PACKAGES, dir);
   if (!existsSync(join(pkgDir, "package.json"))) continue;
   const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
+  if (!opt["no-build"] && pkg.scripts?.build) {
+    if (!existsSync(join(pkgDir, "node_modules"))) execFileSync("npm", [existsSync(join(pkgDir, "package-lock.json")) ? "ci" : "install", "--no-audit", "--no-fund"], { cwd: pkgDir, stdio: "inherit" });
+    console.log("pack.mjs: building " + pkg.name);
+    execFileSync("npm", ["run", "build"], { cwd: pkgDir, stdio: "inherit" });
+  }
   const listed = pkg.files ? ["package.json", ...pkg.files] : undefined;
   const into = "node_modules/" + pkg.name;
   const before = files.length;
