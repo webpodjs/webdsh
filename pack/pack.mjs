@@ -55,7 +55,7 @@ const SKIP = [
   /\.node$/, /\.map$/, /\.d\.[cm]?ts$/, /(^|\/)(test|tests|__tests__|docs|\.github)\//,
   // Prebuilt native programs and libraries.
   /(^|\/)node_modules\/node-pty\/(build|prebuilds|deps|third_party)\//, /(^|\/)node_modules\/@img\//, /(^|\/)node_modules\/@koromix\/koffi-[^/]+\//,
-  /(^|\/)node_modules\/sherpa-onnx[^/]*\//, /(^|\/)node_modules\/@deepseek-ai\/node-addon-system-[^/]+\//, /(^|\/)node_modules\/node-addon-require-builtin-[^/]+\//,
+  /(^|\/)node_modules\/sherpa-onnx[^/]*\//, /(^|\/)node_modules\/@deepseek-ai\/node-addon-system-[^/]+\//,
   /(^|\/)node_modules\/@vscode\/ripgrep-[^/]+\//,
   // LibreOffice in WebAssembly (the desktop's document conversion): not in a web page's tab.
   /(^|\/)node_modules\/@deepseek-ai\/libreoffice-kit-wasm\//,
@@ -66,8 +66,9 @@ const SKIP = [
   // The page serves the web frontend itself (web/): the Host reads its index.html only.
   /^node_modules\/@deepseek-ai\/dsh-web-frontend\/(?!package\.json$|dist\/index\.html$)/,
 ];
-// Files host processes are to find, without their native code (an empty file at each).
-const PLACEHOLDERS = [];
+// Files host processes are to find, without their native code (an empty file at each): addons WebPod's host exec
+// has a binding for, which its loader looks for by path before it loads them.
+const PLACEHOLDERS = ["node_modules/node-addon-require-builtin-linux-x64-musl/prebuilt/linux-x64-musl-napi-v9.node"];
 // The Host launcher, beside node_modules (host/: its files at the tree's root).
 const HOST = join(root, "host");
 
