@@ -54,8 +54,14 @@ async function boot(page: Page, key?: string) {
   }
   const times = { host: Number(/after (\d+) ms/.exec(await host)![1]), client: Number(/after (\d+) ms/.exec(await client)![1]) };
   test.info().annotations.push({ type: "boot", description: "Host listening after " + times.host + " ms, Client boot after " + times.client + " ms" });
-  // DeepSeek Harness's preview notice, the first time: shown a while after the boot, over whatever is there then
-  await page.addLocatorHandler(page.getByRole("dialog").getByRole("button", { name: "Continue", exact: true }), (b) => b.click());
+  // DeepSeek Harness's preview notice, the first time: shown a while after the boot, over whatever is there then; its
+  // Continue can be disabled a while (DSH 0.4): clicked once it is enabled. Only that dialog's (another dialog's
+  // Continue, disabled until it is filled in, would hold every action up).
+  const notice = page.getByRole("dialog", { name: "Preview Notice" }).getByRole("button", { name: "Continue", exact: true });
+  await page.addLocatorHandler(notice, async (b) => {
+    await expect(b).toBeEnabled({ timeout: 30_000 });
+    await b.click();
+  });
   return { log, times };
 }
 
@@ -124,10 +130,21 @@ async function untilDone(page: Page, what: string, timeout: number, check: () =>
 /** Picks a directory of the pod as the new session's workspace. */
 async function chooseWorkspace(page: Page, path: string) {
   await page.getByRole("button", { name: "Choose workspace" }).click();
-  const dialog = page.getByRole("dialog", { name: "Select Workspace Directory" });
-  await dialog.getByRole("button", { name: "Edit path" }).click();
-  await dialog.getByRole("textbox", { name: "Edit path" }).fill(path);
-  await dialog.getByRole("textbox", { name: "Edit path" }).press("Enter");
-  await dialog.getByRole("button", { name: "Open" }).click();
+  // (DSH 0.4's "Select folder"; 0.2's "Select Workspace Directory")
+  const dialog = page.getByRole("dialog", { name: /^(?:Select folder|Select Workspace Directory)$/ });
+  await expect(dialog).toBeVisible();
+  // Its listing first: a click on Edit path while it loads can be undone as the listing renders; clicked again until
+  // the path's text box is there.
+  await expect(dialog.getByText("Loading…")).toHaveCount(0);
+  const input = dialog.getByRole("textbox", { name: "Edit path" });
+  await expect(async () => {
+    if (!(await input.count())) await dialog.getByRole("button", { name: "Edit path" }).click();
+    await expect(input).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await input.fill(path);
+  await input.press("Enter");
+  const open = dialog.getByRole("button", { name: "Open" });
+  await expect(open).toBeEnabled();
+  await open.click();
   await expect(dialog).toHaveCount(0);
 }
