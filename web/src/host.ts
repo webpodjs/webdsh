@@ -79,8 +79,10 @@ export async function startHost(pod: Pod, manifest: TreeManifest, profile = DEFA
 			}
 		}
 	};
-	void pump(p.stdout, (t) => console.debug("[webdsh] host:", t)).catch(() => {});
-	void pump(p.stderr, (t) => console.warn("[webdsh] host:", t)).catch(() => {});
+	// (without the launch URL's token: it signs whoever has it in)
+	const redact = (t: string) => t.replace(/([?&]token=)[^&\s]+/g, "$1…");
+	void pump(p.stdout, (t) => console.debug("[webdsh] host:", redact(t))).catch(() => {});
+	void pump(p.stderr, (t) => console.warn("[webdsh] host:", redact(t))).catch(() => {});
 	p.exit.then((e) => failed(new Error("the Host exited: " + JSON.stringify(e))), failed);
 	const r = await result;
 	log(manifest.version + " listening on " + r.port + " after " + Math.round(performance.now() - t0) + " ms");
