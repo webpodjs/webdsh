@@ -65,9 +65,22 @@
 - id: llm-deepseek-account
   disabled: true
 
-- id: account-controller
-  disabled: true
-
 # The account settings, the sidebar's account menu and the sign-in dialogs.
 - id: ui-settings-account
+  disabled: true
+
+# The account's notifications, shown above the account menu (waits for it).
+- id: ui-account-notifications
+  disabled: true
+
+# ── computer use ──────────────────────────────────────────────────────────
+#
+# Driving the user's desktop (screenshots, mouse, keyboard): a pod has no
+# desktop. The runtime group holds the providers and the MCP server; ui-cua is
+# its Client half (already off on Linux, by platform).
+
+- id: cua-runtime
+  disabled: true
+
+- id: ui-cua
   disabled: true

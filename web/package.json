@@ -13,8 +13,8 @@
     "e2e": "playwright test"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh-client-web": "0.2.1-rc.1",
-    "@deepseek-ai/dsh-web-frontend": "0.2.1-rc.1",
+    "@deepseek-ai/dsh-client-web": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-web-frontend": "0.4.0-rc.1",
     "@playwright/test": "1.57",
     "@types/node": "^24.19.4",
     "@webpodjs/sdk": "0.7.2",

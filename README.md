@@ -4,7 +4,7 @@
 
 The page loads DSH's web Client (its released web frontend, unchanged) at once, and boots a pod in parallel: DSH's Host (sessions, the agent loop, tools, storage) runs in the pod as a WebPod host process, a real Node with the pod's file system, and the Client reaches it through the pod. Linux (the pod's guest) boots only when a command needs it.
 
-> Early development. Pinned to DSH 0.2.1-rc.1 (`dsh.json`), the last release that runs on Node 22, WebPod's host processes' Node for now.
+> Early development. Pinned to DSH 0.4.0-rc.1 (`dsh.json`), which needs Node 24: WebPod's host processes have it from WebPod 0.8.0 on.
 
 ## Layout
 
