@@ -1,0 +1,28 @@
+# @webpodjs/webdsh-bundle
+
+The DeepSeek Harness bundle that adapts the `web` profile to a Host running inside a browser pod. The webdsh profile stacks it last:
+
+```json
+{ "dsh": { "profile": { "bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "@webpodjs/webdsh-bundle"] } } }
+```
+
+[`profile.json`](profile.json) is that manifest; the page writes it to `$DSH_HOME/profiles/webdsh/package.json` before it starts the Host with `--profile webdsh`. The bundle and `@webpodjs/webdsh-credentials-browser` must resolve from the DeepSeek Harness installation (its `node_modules`), as the shipped bundles do.
+
+## What the patch changes
+
+| Row | Change | Why |
+|---|---|---|
+| `credentials` | disabled; `credentials-browser` inserted | Keys and records live in the page's encrypted vault, not in `$DSH_HOME/.credentials.yaml`, which the model's shell commands could read ([credentials-browser](../credentials-browser/README.md)) |
+| `open-in-app`, `ui-open-in-app` | disabled | They open files in applications of the Host's operating system; a pod has none the user can see |
+
+Rate-limit retries need no change: the DeepSeek API sends no `Access-Control-Expose-Headers`, so a browser cannot read `Retry-After`, and the DeepSeek route then falls back to its own `retryPolicy` (bounded exponential backoff with jitter; `llm-deepseek` settings `retryPolicy.backoff` changes it).
+
+Row ids are those of the pinned DeepSeek Harness release. A patch naming a missing id only warns, so compare this file with `dsh --profile webdsh --dump-config` after an upgrade. Releases from 0.3 on add rows to review here: the computer-use rows of `dsh-web-app`'s `cua.patch.yml`, `workspace-dependencies` and `deepseek-chat-import`.
+
+## Boot smoke test
+
+```sh
+node test/boot-smoke.mjs <dir with node_modules/@deepseek-ai/dsh and these packages> <harness home> [seconds]
+```
+
+It forks the Host with an IPC channel, serves its credential requests from an in-memory vault, and passes when the Host listens and used the vault.
