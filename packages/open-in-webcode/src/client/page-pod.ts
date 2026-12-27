@@ -1,8 +1,15 @@
 /** The page's pod, as the WebDSH page shares it with its Client plugins: the one place this package reaches it. */
+import type { SharedPod } from '@webpodjs/webcode-sdk'
 import type { CopyFs } from './collect.ts'
 
-function pagePod(): Promise<{ readonly fs: CopyFs }> {
-  const shared = (globalThis as { __WEBDSH__?: { pod?: Promise<{ readonly fs: CopyFs }> } }).__WEBDSH__
+/** What this package uses of the page's pod: its files, and its `share` (WebPod 0.8.0 and later) for WebCode. */
+interface PagePod {
+  readonly fs: CopyFs
+  readonly share?: SharedPod['share']
+}
+
+function pagePod(): Promise<PagePod> {
+  const shared = (globalThis as { __WEBDSH__?: { pod?: Promise<PagePod> } }).__WEBDSH__
   return shared?.pod ?? Promise.reject(new Error('this page has no pod'))
 }
 
@@ -19,4 +26,14 @@ export function pageFs(): CopyFs {
     lstat: async path => (await pod).fs.lstat(path),
     readFile: async path => (await pod).fs.readFile(path),
   }
+}
+
+/**
+ * The page's pod, for WebCode to attach to.
+ * @returns the pod, or undefined where the page has none or its WebPod cannot share one.
+ */
+export async function shareablePod(): Promise<SharedPod | undefined> {
+  const pod = await pagePod().catch((_noPod: unknown) => undefined)
+  const share = pod?.share
+  return typeof share === 'function' ? { share: options => share.call(pod, options) } : undefined
 }

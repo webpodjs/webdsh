@@ -2,6 +2,9 @@
 
 /** Chinese dictionary. */
 export const zh = {
+  shared: '在 WebCode 中打开',
+  'shared.hint': '在 WebCode 中打开会话目录，用的是这个页面的 pod：文件是同一份，两边的修改彼此可见',
+  'shared.failed': '无法在这个 pod 上打开 WebCode（{reason}），点击改为打开一份拷贝',
   open: '在 WebCode 中打开（拷贝）',
   'open.hint': '把会话目录拷贝一份到 WebCode 打开；在 WebCode 中的修改不会同步回来',
   'open.repo': '在 WebCode 中克隆这个仓库打开；在 WebCode 中的修改不会同步回来',
@@ -14,6 +17,9 @@ export const zh = {
 
 /** English dictionary with the same keys. */
 export const en: Record<keyof typeof zh, string> = {
+  shared: 'Open in WebCode',
+  'shared.hint': "Opens the Session folder in WebCode on this page's pod: the same files, so changes on either side show on the other",
+  'shared.failed': 'Could not open WebCode on this pod ({reason}): click to open a copy instead',
   open: 'Open a copy in WebCode',
   'open.hint': 'Opens a copy of the Session folder in WebCode; changes made there do not come back',
   'open.repo': 'Clones this repository in WebCode; changes made there do not come back',

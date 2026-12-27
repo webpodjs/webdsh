@@ -1,4 +1,4 @@
-/** Session header action: open a copy of the Session folder in WebCode. */
+/** Session header action: open the Session folder in WebCode, on the page's pod or as a copy. */
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -22,8 +22,15 @@ export const GESTURE_WINDOW_MS = 4000
 export interface OpenInWebCodeInjected {
   readonly fs: CopyFs
   readonly openProject: (project: Project) => Promise<void>
-  /** Whether WebCode can take files from this page (Chromium; elsewhere only a repository opens). */
+  /**
+   * Whether WebCode's tabs reach this page (Chromium, whose page is isolated without COOP): the files or the pod can go
+   * to them. Elsewhere only a repository opens.
+   */
   readonly canHandOffFiles: boolean
+  /** Whether the page's pod can be shared with WebCode (WebPod 0.8.0). */
+  readonly canShare: () => boolean
+  /** Opens the folder in WebCode on the page's pod; resolves once WebCode has attached to it. */
+  readonly openOnPod: (folder: string) => Promise<void>
   readonly now: () => number
 }
 
@@ -50,13 +57,27 @@ async function readRepository(fs: CopyFs, cwd: string): Promise<string | undefin
 
 /** Render the action for the Session's folder. */
 export function OpenInWebCode(props: OpenInWebCodeProps): ReactNode {
-  const { sessionId, useSessions, fs, openProject, canHandOffFiles, now, t } = props
+  const { sessionId, useSessions, fs, openProject, canHandOffFiles, canShare, openOnPod, now, t } = props
   const cwd = useSessions((state: SessionListState) => state.byId[sessionId]?.cwd)
   const [state, setState] = useState<State>({ phase: 'idle' })
+  // Why WebCode could not open on the pod: the action opens a copy from then on.
+  const [shareFailed, setShareFailed] = useState<string>()
   if (!cwd) return null
 
-  const fail = (error: unknown): void => { setState({ phase: 'failed', reason: error instanceof Error ? error.message : String(error) }) }
+  const reason = (error: unknown): string => error instanceof Error ? error.message : String(error)
+  const fail = (error: unknown): void => { setState({ phase: 'failed', reason: reason(error) }) }
+  const shares = canHandOffFiles && canShare() && shareFailed === undefined
   const run = async (): Promise<void> => {
+    if (shares) {
+      try {
+        await openOnPod(cwd)
+        setState({ phase: 'idle' })
+      } catch (error) {
+        setShareFailed(reason(error))
+        setState({ phase: 'idle' })
+      }
+      return
+    }
     if (state.phase === 'ready') {
       await openProject(state.project)
       setState({ phase: 'idle' })
@@ -82,11 +103,13 @@ export function OpenInWebCode(props: OpenInWebCodeProps): ReactNode {
     : state.phase === 'ready' ? t('ready')
       : state.phase === 'failed' ? t('failed', { reason: state.reason })
         : state.phase === 'done' && state.skipped > 0 ? t('truncated', { count: String(state.skipped) })
-          : t(canHandOffFiles ? 'open.hint' : 'open.repo')
+          : shares ? t('shared.hint')
+            : shareFailed !== undefined && state.phase === 'idle' ? t('shared.failed', { reason: shareFailed })
+              : t(canHandOffFiles ? 'open.hint' : 'open.repo')
   return (
     <Button variant="toolbar" size="sm" title={title} aria-label={title} disabled={state.phase === 'preparing'}
       onClick={() => { run().catch(fail) }}>
-      {t('open')}
+      {t(shares ? 'shared' : 'open')}
     </Button>
   )
 }
