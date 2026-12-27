@@ -26,6 +26,12 @@ cd web && npm install && npm run dev     # http://localhost:8090
 
 `?pod=<id>` picks the pod (default `webdsh`), `?profile=<name>` the DSH profile the Host boots (default `web`).
 
+### With a WebPod built from source
+
+To try WebPod changes before they are released, copy its builds over the released ones: `packages/sdk/dist` to `web/node_modules/@webpodjs/sdk/dist`, `packages/host-exec/dist` to `web/.webpod/host-exec`. Then restart `npm run dev` with `web/node_modules/.vite` removed.
+
+An SDK built from source says it is version 0.0.0 and has no default preview origin (`Pod.defaultPreviewRelay`), so `bootPod` registers WebPod's preview service worker (`webpod-sw.js`) at the page's scope. That worker replaces WebDSH's own (`webdsh-sw.js`), and the Client's requests to the Host then fail with 404. Released SDKs use their preview origins and do not register it. To work around this, set the copy's version to the released one it replaces: `export const VERSION = "0.6.1";` in `web/node_modules/@webpodjs/sdk/dist/version.js`.
+
 ## License
 
 [Apache License 2.0](LICENSE). DeepSeek Harness is licensed by its authors under the MIT License.
