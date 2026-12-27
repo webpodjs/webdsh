@@ -1,8 +1,8 @@
 # @webdsh/dsh-bundle
 
-The DeepSeek Harness bundle that adapts the `web` profile to a Host running inside a browser pod. The webdsh profile stacks it after `dsh-base` and `dsh-web-app`, followed by WebDSH's own plugin bundles (`@webdsh/dsh-preview`, `@webdsh/dsh-open-in-webcode`).
+The DeepSeek Harness bundle that adapts the `web` profile to a Host running inside a browser pod. The webdsh profile stacks it after `dsh-base` and `dsh-web-app`. It also mounts WebDSH's own plugins (`@webdsh/dsh-preview`, `@webdsh/dsh-open-in-webcode`) as rows of its own, which it depends on: DSH leaves a profile's bundle packages out of what its rows can import, so a plugin listed as a bundle of the profile would not load.
 
-[`profile.json`](profile.json) is that manifest; the page writes it to `$DSH_HOME/profiles/webdsh/package.json` the first time, before it starts the Host with `--profile webdsh`. From then on the profile directory is the Host's own: a later change of `profile.json` reaches only new pods. A bundle the Host cannot resolve is skipped and reported at startup, so the profile still boots without it. The bundle and `@webdsh/dsh-credentials-browser` must resolve from the DeepSeek Harness installation (its `node_modules`), as the shipped bundles do.
+[`profile.json`](profile.json) is that manifest; the page writes it to `$DSH_HOME/profiles/webdsh/package.json` the first time, before it starts the Host with `--profile webdsh`. From then on the profile directory is the Host's own: a later change of `profile.json` reaches only new pods. The bundle and `@webdsh/dsh-credentials-browser` must resolve from the DeepSeek Harness installation (its `node_modules`), as the shipped bundles do.
 
 ## What the patch changes
 
@@ -10,6 +10,7 @@ The DeepSeek Harness bundle that adapts the `web` profile to a Host running insi
 |---|---|---|
 | `credentials` | disabled; `credentials-browser` inserted | Keys and records live in the page's encrypted vault, not in `$DSH_HOME/.credentials.yaml`, which the model's shell commands could read ([credentials-browser](../credentials-browser/README.md)) |
 | `open-in-app`, `ui-open-in-app` | disabled | They open files in applications of the Host's operating system; a pod has none the user can see |
+| `webdsh-preview`, `webdsh-open-in-webcode` | inserted | WebDSH's previews and "Open in WebCode" ([preview](../preview), [open-in-webcode](../open-in-webcode)) |
 
 Rate-limit retries need no change: the DeepSeek API sends no `Access-Control-Expose-Headers`, so a browser cannot read `Retry-After`, and the DeepSeek route then falls back to its own `retryPolicy` (bounded exponential backoff with jitter; `llm-deepseek` settings `retryPolicy.backoff` changes it).
 

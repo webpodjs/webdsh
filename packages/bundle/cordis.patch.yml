@@ -26,6 +26,22 @@
         requestTimeoutMs: 10000
         maxWriteAttempts: 8
 
+# ── WebDSH's own plugins ───────────────────────────────────────────────────
+#
+# Rows of this bundle, not bundles of the profile: a profile's bundle packages
+# are left out of the packages its rows can import, so a plugin that is its own
+# bundle would not load. Each is a dependency of this bundle.
+
+# Previews of the pod's web servers beside the conversation, and open_preview.
+- insert:
+    - id: webdsh-preview
+      name: '@webdsh/dsh-preview'
+
+# "Open in WebCode": a copy of the session's folder in WebCode.
+- insert:
+    - id: webdsh-open-in-webcode
+      name: '@webdsh/dsh-open-in-webcode'
+
 # ── rows that act on the user's own machine ───────────────────────────────
 
 # Opens files in applications installed on the Host's operating system; a
