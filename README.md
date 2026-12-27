@@ -24,7 +24,7 @@ node pack/pack.mjs                       # dist/dsh-pack (npm install of the rel
 cd web && npm install && npm run dev     # http://localhost:8090
 ```
 
-`?pod=<id>` picks the pod (default `webdsh`), `?profile=<name>` the DSH profile the Host boots (default `web`).
+`?pod=<id>` picks the pod (default `webdsh`), `?profile=<name>` the DSH profile the Host boots (default `webdsh`).
 
 ### With a WebPod built from source
 

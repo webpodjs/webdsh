@@ -26,7 +26,11 @@ The page serves the tree under `/dsh/`. It reads the chunks it has kept in the C
    - registers the service worker (`public/webdsh-sw.js`),
    - and, once the pod is up, adds the Host tree, starts the Host (`src/host.ts`), signs in with its launch URL, sets the Client's transport global (`__DSH_TRANSPORT__`) and applies the Host's index injections. Then the gate opens and the Client boots.
 
-The Host (`host/webdsh-host.mjs`) boots a DSH profile (`web` by default; `?profile=`) as the desktop app's Host process does, its web application listening on `127.0.0.1:7860` in the pod. Once it listens it writes `\x1eWEBDSH-READY {port, url, injections}` to its stdout: its launch URL and the webserver's index injections (the rows the served `index.html` would carry: the module loader's queue, the Host's plugin bundles, the theme).
+The Host (`host/webdsh-host.mjs`) boots a DSH profile (`webdsh` by default, whose manifest the page writes to `/root/.dsh/profiles/webdsh` the first time: [packages/bundle](../packages/bundle/README.md); `?profile=`) as the desktop app's Host process does, its web application listening on `127.0.0.1:7860` in the pod. Once it listens it writes `\x1eWEBDSH-READY {port, url, injections}` to its stdout: its launch URL and the webserver's index injections (the rows the served `index.html` would carry: the module loader's queue, the Host's plugin bundles, the theme).
+
+## Credentials
+
+The Host's API keys and sign-in records stay in the page (`packages/credentials-browser`): the app origin's IndexedDB, each value encrypted with AES-GCM under a non-extractable key. The webdsh profile replaces DSH's file-backed credentials provider with one that asks the page for each value over the Host process's IPC channel (`pod.spawn(..., { ipc: true })`; `src/host.ts` serves it from the vault, `src/credentials.ts`). Nothing is written to the pod's storage, where the model's shell commands could read it. While no DeepSeek API key is stored, the page asks for one as the pod boots; the Client's Models page writes the same vault.
 
 ## The carrier
 
