@@ -67,8 +67,9 @@ const SKIP = [
   /(^|\/)node_modules\/koffi\//,
   // Plugins a web deployment does not load: product analytics (the desktop's), tmux's context (no tmux in a pod).
   /(^|\/)node_modules\/@deepseek-ai\/dsh-(client-product-analytics|tmux-context)\//,
-  // LibreOffice in WebAssembly (the desktop's document conversion): not in a web page's tab.
-  /(^|\/)node_modules\/@deepseek-ai\/libreoffice-kit-wasm\//,
+  // LibreOffice (the desktop's document conversion; in WebAssembly up to DSH 0.2, native builds per platform since 0.4):
+  // not in a web page's tab.
+  /(^|\/)node_modules\/@deepseek-ai\/libreoffice-kit-[^/]+\//,
   // Chrome DevTools' front end, for the inspector profile's.
   /(^|\/)node_modules\/@deepseek-ai\/dsh-experimental-inspector\/lib\/devtools\//,
   // TypeScript sources a package ships beside its build.

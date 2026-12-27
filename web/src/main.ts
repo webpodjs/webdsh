@@ -8,7 +8,7 @@ import type { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
 import { installCarrier, podWebSocketFactory, signIn } from "./carrier";
 import { askForApiKey, vault } from "./credentials";
-import { DEFAULT_PROFILE, HOST_ORIGIN, startHost } from "./host";
+import { DEFAULT_PROFILE, HOST_ORIGIN, hostInjections, startHost } from "./host";
 import { addHostTree } from "./hostTree";
 import { defaultPodId } from "./podId";
 import { execution } from "./pods";
@@ -53,13 +53,13 @@ const host = (async () => {
 	const manifest = await addHostTree(p);
 	const ready = await startHost(p, manifest, params.get("profile") ?? DEFAULT_PROFILE);
 	await signIn(p, ready.url);
-	return { pod: p, origin: HOST_ORIGIN, ready };
+	return { pod: p, origin: HOST_ORIGIN, ready, injections: await hostInjections(p, ready) };
 })();
 host.catch(() => {});
 
 async function boot(): Promise<void> {
 	const carrier = installCarrier(host);
-	const { pod: p, ready } = await host;
+	const { pod: p, injections } = await host;
 	(globalThis as { __DSH_TRANSPORT__?: unknown }).__DSH_TRANSPORT__ = {
 		// The page owns the Host: it runs in the pod this page booted.
 		ownsHost: true,
@@ -67,7 +67,7 @@ async function boot(): Promise<void> {
 		createWebSocket: podWebSocketFactory(p),
 	};
 	await carrier;
-	await applyIndexInjections(ready.injections as Parameters<typeof applyIndexInjections>[0], (src) => new Promise<void>((resolve, reject) => {
+	await applyIndexInjections(injections as Parameters<typeof applyIndexInjections>[0], (src) => new Promise<void>((resolve, reject) => {
 		const script = document.createElement("script");
 		script.src = src;
 		script.onload = () => resolve();

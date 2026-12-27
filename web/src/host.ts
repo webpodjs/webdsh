@@ -21,8 +21,10 @@ export interface HostReady {
 	port: number;
 	/** The launch URL: signing in with it gives the session cookie (carrier.ts, signIn). */
 	url: string;
-	/** The webserver's index injections (@deepseek-ai/dsh-host-webserver's IndexInjection rows). */
-	injections: unknown[];
+	/** The webserver's index injections (@deepseek-ai/dsh-host-webserver's IndexInjection rows), on DSH 0.2. */
+	injections?: unknown[];
+	/** DSH 0.4: the Host's route that answers the signed-in page with its index injections (hostInjections). */
+	injectionsPath?: string;
 }
 
 const log = (...args: unknown[]) => console.info("[webdsh] host:", ...args);
@@ -45,6 +47,14 @@ async function initProfile(pod: Pod, profile: string): Promise<void> {
 	}
 	await pod.fs.mkdir(dir, { recursive: true });
 	await pod.fs.writeFile(dir + "/package.json", JSON.stringify(profileTemplate, null, 2) + "\n");
+}
+
+/** The index injections for the page: the ones the Host said, or (DSH 0.4) the signed-in page's, from the Host. */
+export async function hostInjections(pod: Pod, ready: HostReady): Promise<unknown[]> {
+	if (!ready.injectionsPath) return ready.injections ?? [];
+	const r = await pod.fetch(HOST_ORIGIN + ready.injectionsPath);
+	if (!r.ok) throw new Error("the Host refused the index injections: HTTP " + r.status);
+	return (await r.json()) as unknown[];
 }
 
 /** Starts the Host: resolves once it listens, with what it said. */
