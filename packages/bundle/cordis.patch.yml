@@ -52,3 +52,22 @@
 - id: ui-open-in-app
   disabled: true
 
+# ── the DeepSeek account: API keys only ───────────────────────────────────
+#
+# Signing in with a DeepSeek account goes through the system browser and a
+# callback to the Host; neither exists in a pod. The page asks for an API key
+# instead (its sign-in panel), and the Client's Models page sets one too.
+
+# The account service, its model route and its Remote commands.
+- id: deepseek-account
+  disabled: true
+
+- id: llm-deepseek-account
+  disabled: true
+
+- id: account-controller
+  disabled: true
+
+# The account settings, the sidebar's account menu and the sign-in dialogs.
+- id: ui-settings-account
+  disabled: true

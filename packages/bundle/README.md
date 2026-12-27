@@ -10,6 +10,7 @@ The DeepSeek Harness bundle that adapts the `web` profile to a Host running insi
 |---|---|---|
 | `credentials` | disabled; `credentials-browser` inserted | Keys and records live in the page's encrypted vault, not in `$DSH_HOME/.credentials.yaml`, which the model's shell commands could read ([credentials-browser](../credentials-browser/README.md)) |
 | `open-in-app`, `ui-open-in-app` | disabled | They open files in applications of the Host's operating system; a pod has none the user can see |
+| `deepseek-account`, `llm-deepseek-account`, `account-controller`, `ui-settings-account` | disabled | Signing in with a DeepSeek account needs the system browser and a callback to the Host. WebDSH uses an API key only: the page's sign-in panel or the Client's Models page. Without these rows the Client has no account settings or account menu, and its first-run dialog asks for an API key only |
 | `webdsh-preview`, `webdsh-open-in-webcode` | inserted | WebDSH's previews and "Open in WebCode" ([preview](../preview), [open-in-webcode](../open-in-webcode)) |
 
 Rate-limit retries need no change: the DeepSeek API sends no `Access-Control-Expose-Headers`, so a browser cannot read `Retry-After`, and the DeepSeek route then falls back to its own `retryPolicy` (bounded exponential backoff with jitter; `llm-deepseek` settings `retryPolicy.backoff` changes it).
