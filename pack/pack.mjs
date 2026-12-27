@@ -64,7 +64,7 @@ const SKIP = [
   // TypeScript sources a package ships beside its build.
   /(^|\/)node_modules\/zod\/src\//,
   // The page serves the web frontend itself (web/): the Host reads its index.html only.
-  /^node_modules\/@deepseek-ai\/dsh-web-frontend\/(?!package\.json$|dist\/index\.html$)/,
+  /^node_modules\/@deepseek-ai\/dsh-web-frontend\/(?!(?:package\.json|dist|dist\/index\.html)\/?$)./,
 ];
 // Files host processes are to find, without their native code (an empty file at each): addons WebPod's host exec
 // has a binding for, which its loader looks for by path before it loads them.
