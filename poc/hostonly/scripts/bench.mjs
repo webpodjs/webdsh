@@ -3,7 +3,7 @@
 // prints window.__result. Expects `npx vite` on :5180.
 //
 //   node scripts/bench.mjs [--runs 3] [--fresh] [--query "pod=x&cmd=hmr"] [--profile /tmp/dsh-poc-profile]
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright-core";
@@ -32,6 +32,11 @@ for (let i = 0; i < Number(opt.runs); i++) {
   const page = ctx.pages()[0] ?? (await ctx.newPage());
   await page.setViewportSize({ width: 1300, height: 1000 });
   page.on("console", (m) => process.env.VERBOSE && console.error("[page]", m.text()));
+  // A DeepSeek API key for the conversation test (DSH_POC_KEY_FILE): into dsh web's environment, never in a URL.
+  if (process.env.DSH_POC_KEY_FILE) {
+    const key = readFileSync(process.env.DSH_POC_KEY_FILE, "utf8").trim();
+    await page.addInitScript((k) => { window.__DSH_POC_ENV = { DEEPSEEK_API_KEY: k }; }, key);
+  }
   const idle = pss();
   const t0 = Date.now();
   await page.goto("http://localhost:5180/?" + opt.query);

@@ -49,7 +49,7 @@ async function main() {
   await pod.hostExec.addTree(await chunksP, { roots: manifest.roots });
   mark("treeAdded");
 
-  const env = { DSH_HOME: "/root/.dsh", HOME: "/root", NARB_DISABLE_NATIVE_CACHE: "1" };
+  const env = { DSH_HOME: "/root/.dsh", HOME: "/root", NARB_DISABLE_NATIVE_CACHE: "1", ...(q.get("timing") ? { DSH_POC_TIMING: "1" } : {}), ...window.__DSH_POC_ENV };
   if (q.get("cmd") === "hmr") return hmrProbe(pod, env);
   if (q.get("cmd") === "exec") {
     const argv = JSON.parse(q.get("argv"));

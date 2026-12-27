@@ -37,7 +37,8 @@ const HEAVY = [
   /^node_modules\/@deepseek-ai\/libreoffice-kit-wasm\//, // office preview, 146 MB of wasm
   /^node_modules\/sherpa-onnx[^/]*\//, // local speech recognition, native
   /^node_modules\/@img\/sharp-libvips[^/]*\//, // sharp's native libvips (host-exec has its own sharp)
-  /^(?!node_modules\/node-addon-require-builtin-linux-x64-musl\/).*\.node$/, // native addons (but the one the PoC's host-exec stands in for)
+  // native addons (but the ones the PoC's host-exec stands in for)
+  /^(?!node_modules\/node-addon-require-builtin-linux-x64-musl\/|node_modules\/@deepseek-ai\/node-addon-system-linux-x64\/bin\/musl\/).*\.node$/,
 ];
 const skip = (rel) => SKIP.some((re) => re.test(rel)) || (!opt["keep-heavy"] && HEAVY.some((re) => re.test(rel)));
 
