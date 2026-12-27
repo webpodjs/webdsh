@@ -22,6 +22,8 @@
   "include": [
     "src",
     "vite.config.ts",
-    "*.test.ts"
+    "*.test.ts",
+    "e2e",
+    "playwright.config.ts"
   ]
 }
