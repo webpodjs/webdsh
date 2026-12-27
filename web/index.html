@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The Client's boot gate (as the desktop app's web document has it): the stock entry waits for it until the
+         page has the Host's index injections (src/main.ts). -->
+    <script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>
+    <script type="module" src="/src/main.ts"></script>
+    <!-- The web frontend's own head (its index.html's) follows: vite.config.ts, dshFrontend. -->
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

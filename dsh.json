@@ -1,0 +1,9 @@
+{
+  "version": "0.2.1-rc.1",
+  "packages": [
+    "@deepseek-ai/dsh",
+    "@deepseek-ai/dsh-web-frontend"
+  ],
+  "prefix": "/opt/dsh",
+  "port": 7860
+}

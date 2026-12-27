@@ -1,0 +1,11 @@
+{
+  "name": "webdsh",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pack": "node pack/pack.mjs",
+    "dev": "npm --prefix web run dev",
+    "build": "node pack/pack.mjs && npm --prefix web run build",
+    "test": "npm --prefix web test"
+  }
+}

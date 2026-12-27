@@ -1,0 +1,191 @@
+#!/usr/bin/env node
+// Packs DeepSeek Harness (the release dsh.json names) for WebPod's host processes: a read-only tree (host-exec's
+// format, as WebCode's server/pack.mjs writes it) that host processes see at the prefix, with the Host launcher
+// (host/) beside its node_modules (docs/architecture.md, "The Host tree").
+//
+//   node pack/pack.mjs [--out dist/dsh-pack] [--stage .dsh-stage] [--chunk 4] [--reinstall] [--no-build]
+//
+// --no-build: packages/* as they are (by default each with a build script is built first, npm ci where it has no
+// node_modules).
+//
+// Writes <out>/dsh-tree.json ({ version, prefix, files, size, sha256, chunks, index }), the chunks
+// (dsh-tree.<sha256 prefix>.gz: whole entries each, gzipped; chunks[i] = { url, size, sha256, encoding, offset,
+// rawSize, rawSha256 }) and the tree's index (dsh-tree-index.<sha256 prefix>.json: [path below the prefix, mode,
+// offset of its data in the tree, size] per file).
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { gzipSync } from "node:zlib";
+
+const here = dirname(fileURLToPath(import.meta.url)), root = dirname(here);
+const dsh = JSON.parse(readFileSync(join(root, "dsh.json"), "utf8"));
+const { values: opt } = parseArgs({
+  options: {
+    out: { type: "string", default: join(root, "dist", "dsh-pack") },
+    stage: { type: "string", default: join(root, ".dsh-stage") },
+    chunk: { type: "string", default: "4" },
+    reinstall: { type: "boolean", default: false },
+    "no-build": { type: "boolean", default: false },
+  },
+});
+const prefix = dsh.prefix.replace(/\/$/, "");
+
+// The release, installed as npm installs it (no lifecycle scripts: they would build or download native code for this
+// machine), once per version.
+const stage = opt.stage;
+const stamp = join(stage, ".webdsh-stage.json");
+const wanted = JSON.stringify({ version: dsh.version, packages: dsh.packages });
+if (opt.reinstall || !existsSync(stamp) || readFileSync(stamp, "utf8") !== wanted) {
+  rmSync(stage, { recursive: true, force: true });
+  mkdirSync(stage, { recursive: true });
+  writeFileSync(join(stage, "package.json"), JSON.stringify({ name: "webdsh-host-tree", private: true, type: "module", dependencies: Object.fromEntries(dsh.packages.map((p) => [p, dsh.version])) }, null, 2) + "\n");
+  console.log("pack.mjs: npm install " + dsh.packages.map((p) => p + "@" + dsh.version).join(" "));
+  execFileSync("npm", ["install", "--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund", "--os=linux", "--cpu=x64", "--libc=musl"], { cwd: stage, stdio: "inherit" });
+  writeFileSync(stamp, wanted);
+}
+
+// Left out: native code (host processes are WebPod's Node, which loads no .node file: the addons it has bindings or
+// stand-ins for are found by their paths, PLACEHOLDERS), what only native code loads, and what the browser page or
+// no web deployment uses.
+const SKIP = [
+  /^\.webdsh-stage\.json$/, /^package-lock\.json$/, /(^|\/)node_modules\/\.bin\//, /(^|\/)node_modules\/\.package-lock\.json$/,
+  /\.node$/, /\.map$/, /\.d\.[cm]?ts$/, /(^|\/)(test|tests|__tests__|docs|\.github)\//,
+  // Prebuilt native programs and libraries.
+  /(^|\/)node_modules\/node-pty\/(build|prebuilds|deps|third_party)\//, /(^|\/)node_modules\/@img\//, /(^|\/)node_modules\/@koromix\/koffi-[^/]+\//,
+  /(^|\/)node_modules\/sherpa-onnx[^/]*\//, /(^|\/)node_modules\/@deepseek-ai\/node-addon-system-[^/]+\//, /(^|\/)node_modules\/node-addon-require-builtin-[^/]+\//,
+  /(^|\/)node_modules\/@vscode\/ripgrep-[^/]+\//,
+  // LibreOffice in WebAssembly (the desktop's document conversion): not in a web page's tab.
+  /(^|\/)node_modules\/@deepseek-ai\/libreoffice-kit-wasm\//,
+  // Chrome DevTools' front end, for the inspector profile's.
+  /(^|\/)node_modules\/@deepseek-ai\/dsh-experimental-inspector\/lib\/devtools\//,
+  // TypeScript sources a package ships beside its build.
+  /(^|\/)node_modules\/zod\/src\//,
+  // The page serves the web frontend itself (web/): the Host reads its index.html only.
+  /^node_modules\/@deepseek-ai\/dsh-web-frontend\/(?!package\.json$|dist\/index\.html$)/,
+];
+// Files host processes are to find, without their native code (an empty file at each).
+const PLACEHOLDERS = [];
+// The Host launcher, beside node_modules (host/: its files at the tree's root).
+const HOST = join(root, "host");
+
+const files = [];
+const walk = (base, dir, into = "") => {
+  for (const name of readdirSync(dir).sort()) {
+    const abs = join(dir, name), rel = (into ? into + "/" : "") + relative(base, abs).split("\\").join("/"), st = lstatSync(abs);
+    if (SKIP.some((re) => re.test(rel) || re.test(rel + "/"))) continue;
+    if (st.isDirectory() && into && dir === base && (name === "node_modules" || name === "src")) continue;
+    if (st.isDirectory()) walk(base, abs, into);
+    else if (st.isSymbolicLink()) files.push([rel, Buffer.from(readlinkSync(abs)), 0o120777]);
+    else if (st.isFile()) files.push([rel, readFileSync(abs), st.mode & 0o111 ? 0o100755 : 0o100644]);
+  }
+};
+walk(stage, stage);
+const byPath = new Map(files.map((f) => [f[0], f]));
+for (const name of readdirSync(HOST)) {
+  const abs = join(HOST, name);
+  if (!lstatSync(abs).isFile()) continue;
+  byPath.set(name, [name, readFileSync(abs), 0o100644]);
+}
+for (const p of PLACEHOLDERS) byPath.set(p, [p, Buffer.alloc(0), 0o100644]);
+// WebDSH's own DSH plugins (packages/*, built): each in node_modules under its name, with the files its package.json
+// lists (all but node_modules/ and src/ when it lists none). A plugin is a dependency of the profile that loads it.
+const PACKAGES = join(root, "packages");
+for (const dir of existsSync(PACKAGES) ? readdirSync(PACKAGES).sort() : []) {
+  const pkgDir = join(PACKAGES, dir);
+  if (!existsSync(join(pkgDir, "package.json"))) continue;
+  const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
+  if (!opt["no-build"] && pkg.scripts?.build) {
+    if (!existsSync(join(pkgDir, "node_modules"))) execFileSync("npm", [existsSync(join(pkgDir, "package-lock.json")) ? "ci" : "install", "--no-audit", "--no-fund"], { cwd: pkgDir, stdio: "inherit" });
+    console.log("pack.mjs: building " + pkg.name);
+    execFileSync("npm", ["run", "build"], { cwd: pkgDir, stdio: "inherit" });
+  }
+  const listed = pkg.files ? ["package.json", ...pkg.files] : undefined;
+  const into = "node_modules/" + pkg.name;
+  const before = files.length;
+  walk(pkgDir, pkgDir, into);
+  for (const f of files.splice(before)) {
+    const rel = f[0].slice(into.length + 1);
+    if (/^(node_modules|src)\//.test(rel)) continue;
+    if (listed && !listed.some((p) => rel === p || rel.startsWith(p.replace(/\/?\*\*?.*$/, "").replace(/\/$/, "") + "/") || new RegExp("^" + p.replace(/[.+^$()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\0").replace(/\*/g, "[^/]*").replace(/\0/g, ".*") + "$").test(rel))) continue;
+    byPath.set(f[0], f);
+  }
+}
+
+// npm nests a copy of a package under each dependent that wants another version than the hoisted one: hundreds of
+// copies of one zod. A copy whose files are the same as an earlier one's becomes a link to that one (host processes
+// resolve links to their targets, so the copies are one module instance as well).
+const packageDirs = new Map();
+for (const rel of byPath.keys()) {
+  const m = /^(.*node_modules\/(?:@[^/]+\/)?[^/@][^/]*)\/package\.json$/.exec(rel);
+  if (m && m[1].includes("/node_modules/")) packageDirs.set(m[1], []);
+}
+for (const [rel, data, mode] of byPath.values()) {
+  for (let d = rel.lastIndexOf("/"); d > 0; d = rel.lastIndexOf("/", d - 1)) {
+    const files = packageDirs.get(rel.slice(0, d));
+    if (files) { files.push(rel.slice(d + 1) + "\0" + mode + "\0" + createHash("sha256").update(data).digest("hex")); break; }
+  }
+}
+const canonical = new Map();
+let linked = 0;
+for (const [dir, list] of [...packageDirs].sort((a, b) => a[0].length - b[0].length || (a[0] < b[0] ? -1 : 1))) {
+  const name = dir.slice(dir.lastIndexOf("node_modules/") + 13);
+  const key = name + "\0" + createHash("sha256").update(list.sort().join("\n")).digest("hex");
+  const first = canonical.get(key);
+  if (first === undefined) { canonical.set(key, dir); continue; }
+  for (const rel of [...byPath.keys()]) if (rel.startsWith(dir + "/")) byPath.delete(rel);
+  const target = relative(dirname(dir), first).split("\\").join("/");
+  byPath.set(dir, [dir, Buffer.from(target), 0o120777]);
+  linked++;
+}
+if (linked) console.log("pack.mjs: " + linked + " nested copies of packages linked to an identical one");
+if (!byPath.has("node_modules/@deepseek-ai/dsh/package.json")) throw new Error("pack.mjs: no @deepseek-ai/dsh in " + stage);
+
+// The tree's entries and chunks: each chunk is whole entries, of chunkSize or a little more (an entry larger than that
+// is one chunk), gzipped.
+const chunkSize = Number(opt.chunk) * 1024 * 1024;
+const raw = [[]];
+let rawSize = 0;
+const parts = [];
+const index = [];
+let size = 0;
+for (const [rel, data, mode] of [...byPath.values()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+  const p = Buffer.from(prefix + "/" + rel);
+  const head = Buffer.alloc(12 + p.length);
+  head.writeUInt32LE(p.length, 0);
+  p.copy(head, 4);
+  head.writeUInt32LE(mode, 4 + p.length);
+  head.writeUInt32LE(data.length, 8 + p.length);
+  if (rawSize >= chunkSize) { raw.push([]); rawSize = 0; }
+  parts.push(head, data);
+  raw.at(-1).push(head, data);
+  rawSize += head.length + data.length;
+  index.push([rel, mode, size + head.length, data.length]);
+  size += head.length + data.length;
+}
+const tree = Buffer.concat(parts, size);
+rmSync(opt.out, { recursive: true, force: true });
+mkdirSync(opt.out, { recursive: true });
+const chunks = [];
+let offset = 0;
+for (const entries of raw.filter((e) => e.length)) {
+  const c = Buffer.concat(entries), gz = gzipSync(c, { level: 9 }), sha256 = createHash("sha256").update(gz).digest("hex");
+  const name = "dsh-tree." + sha256.slice(0, 16) + ".gz";
+  writeFileSync(join(opt.out, name), gz);
+  chunks.push({ url: name, size: gz.length, sha256, encoding: "gzip", offset, rawSize: c.length, rawSha256: createHash("sha256").update(c).digest("hex") });
+  offset += c.length;
+}
+const indexJson = Buffer.from(JSON.stringify(index));
+const indexSha = createHash("sha256").update(indexJson).digest("hex");
+const indexName = "dsh-tree-index." + indexSha.slice(0, 16) + ".json";
+writeFileSync(join(opt.out, indexName), indexJson);
+const manifest = {
+  version: dsh.version, prefix, files: byPath.size, size: tree.length,
+  sha256: createHash("sha256").update(tree).digest("hex"), chunks,
+  index: { url: indexName, size: indexJson.length, sha256: indexSha },
+};
+writeFileSync(join(opt.out, "dsh-tree.json"), JSON.stringify(manifest, null, 2) + "\n");
+const served = chunks.reduce((n, c) => n + c.size, 0);
+console.log("DeepSeek Harness " + dsh.version + ": " + byPath.size + " files, " + (tree.length / 1048576).toFixed(1) + " MiB in " + chunks.length + " chunks (" + (served / 1048576).toFixed(1) + " MiB gzipped): " + opt.out + "/dsh-tree.json");
