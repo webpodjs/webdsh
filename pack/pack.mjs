@@ -5,17 +5,21 @@
 //
 //   node pack/pack.mjs [--out dist/dsh-pack] [--stage .dsh-stage] [--chunk 4] [--reinstall] [--no-build]
 //
+// The Host's start set (pack/start-set.txt, pack/start-set.mjs records it: the files the Host opens until it listens)
+// and WebDSH's own packages come first, in chunks of their own (dsh-tree.json's start: the first start.chunks chunks),
+// the rest after them, by path.
+//
 // --no-build: packages/* as they are (by default each with a build script is built first, npm ci where it has no
 // node_modules).
 //
-// Writes <out>/dsh-tree.json ({ version, prefix, files, size, sha256, chunks, index }), the chunks
+// Writes <out>/dsh-tree.json ({ version, prefix, files, size, sha256, chunks, index, start }), the chunks
 // (dsh-tree.<sha256 prefix>.gz: whole entries each, gzipped; chunks[i] = { url, size, sha256, encoding, offset,
-// rawSize, rawSha256 }) and the tree's index (dsh-tree-index.<sha256 prefix>.json: [path below the prefix, mode,
-// offset of its data in the tree, size] per file).
+// rawSize, rawSha256 }) and the tree's index (dsh-tree-index.<sha256 prefix>.json.gz, gzipped as the chunks are: [path
+// below the prefix, mode, offset of its data in the tree, size, and a link's target] per entry, in the tree's order).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
@@ -57,6 +61,10 @@ const SKIP = [
   /(^|\/)node_modules\/node-pty\/(build|prebuilds|deps|third_party)\//, /(^|\/)node_modules\/@img\//, /(^|\/)node_modules\/@koromix\/koffi-[^/]+\//,
   /(^|\/)node_modules\/sherpa-onnx[^/]*\//, /(^|\/)node_modules\/@deepseek-ai\/node-addon-system-[^/]+\//,
   /(^|\/)node_modules\/@vscode\/ripgrep-[^/]+\//,
+  // koffi's JS, without its native FFI library (which the tree has not).
+  /(^|\/)node_modules\/koffi\//,
+  // Plugins a web deployment does not load: product analytics (the desktop's), tmux's context (no tmux in a pod).
+  /(^|\/)node_modules\/@deepseek-ai\/dsh-(client-product-analytics|tmux-context)\//,
   // LibreOffice in WebAssembly (the desktop's document conversion): not in a web page's tab.
   /(^|\/)node_modules\/@deepseek-ai\/libreoffice-kit-wasm\//,
   // Chrome DevTools' front end, for the inspector profile's.
@@ -144,15 +152,53 @@ for (const [dir, list] of [...packageDirs].sort((a, b) => a[0].length - b[0].len
 if (linked) console.log("pack.mjs: " + linked + " nested copies of packages linked to an identical one");
 if (!byPath.has("node_modules/@deepseek-ai/dsh/package.json")) throw new Error("pack.mjs: no @deepseek-ai/dsh in " + stage);
 
+// The start set: the files of start-set.txt, as the tree has them (through its links: a nested copy linked to an
+// identical one is that one), and WebDSH's own packages.
+const START_SET = join(here, "start-set.txt");
+const startOrder = [];
+{
+  const isLink = (p) => byPath.get(p)?.[2] === 0o120777;
+  const resolve = (p) => {
+    let cur = "";
+    for (const part of p.split("/")) {
+      cur = cur ? cur + "/" + part : part;
+      for (let hops = 0; isLink(cur) && hops < 40; hops++) cur = posix.normalize(posix.join(posix.dirname(cur), byPath.get(cur)[1].toString()));
+    }
+    return cur;
+  };
+  const listed = existsSync(START_SET) ? readFileSync(START_SET, "utf8").split("\n").filter(Boolean) : [];
+  const own = [...byPath.keys()].filter((p) => p.startsWith("node_modules/@webdsh/")).sort();
+  const seen = new Set();
+  let unknown = 0;
+  for (const p of [...listed, ...own]) {
+    // (a platform package of the machine that recorded it: the tree has musl's)
+    let r = resolve(p);
+    if (!byPath.has(r) && r.includes("-linux-x64-gnu")) r = resolve(r.replaceAll("-linux-x64-gnu", "-linux-x64-musl"));
+    const f = byPath.get(r);
+    if (!f || f[2] === 0o120777) { unknown++; continue; }
+    if (!seen.has(r)) { seen.add(r); startOrder.push(r); }
+  }
+  if (!listed.length) console.warn("pack.mjs: no " + START_SET + " (node pack/start-set.mjs): the tree has no start set but WebDSH's packages");
+  else if (unknown) console.log("pack.mjs: " + unknown + " paths of start-set.txt are not in the tree (left out or another install's)");
+}
+
 // The tree's entries and chunks: each chunk is whole entries, of chunkSize or a little more (an entry larger than that
-// is one chunk), gzipped.
+// is one chunk), gzipped. The start set's entries come first, and its last chunk ends with them.
 const chunkSize = Number(opt.chunk) * 1024 * 1024;
 const raw = [[]];
 let rawSize = 0;
 const parts = [];
 const index = [];
 let size = 0;
-for (const [rel, data, mode] of [...byPath.values()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+const inStart = new Set(startOrder);
+const ordered = [...startOrder.map((p) => byPath.get(p)), ...[...byPath.values()].filter((f) => !inStart.has(f[0])).sort((a, b) => (a[0] < b[0] ? -1 : 1))];
+let startChunks = 0, startSize = 0;
+for (const [i, [rel, data, mode]] of ordered.entries()) {
+  if (i === startOrder.length && startOrder.length) {
+    startChunks = raw.filter((e) => e.length).length;
+    startSize = size;
+    if (raw.at(-1).length) { raw.push([]); rawSize = 0; }
+  }
   const p = Buffer.from(prefix + "/" + rel);
   const head = Buffer.alloc(12 + p.length);
   head.writeUInt32LE(p.length, 0);
@@ -163,9 +209,10 @@ for (const [rel, data, mode] of [...byPath.values()].sort((a, b) => (a[0] < b[0]
   parts.push(head, data);
   raw.at(-1).push(head, data);
   rawSize += head.length + data.length;
-  index.push([rel, mode, size + head.length, data.length]);
+  index.push([rel, mode, size + head.length, data.length, ...((mode & 0o170000) === 0o120000 ? [data.toString()] : [])]);
   size += head.length + data.length;
 }
+if (startOrder.length && startOrder.length === ordered.length) { startChunks = raw.filter((e) => e.length).length; startSize = size; }
 const tree = Buffer.concat(parts, size);
 rmSync(opt.out, { recursive: true, force: true });
 mkdirSync(opt.out, { recursive: true });
@@ -178,15 +225,17 @@ for (const entries of raw.filter((e) => e.length)) {
   chunks.push({ url: name, size: gz.length, sha256, encoding: "gzip", offset, rawSize: c.length, rawSha256: createHash("sha256").update(c).digest("hex") });
   offset += c.length;
 }
-const indexJson = Buffer.from(JSON.stringify(index));
-const indexSha = createHash("sha256").update(indexJson).digest("hex");
-const indexName = "dsh-tree-index." + indexSha.slice(0, 16) + ".json";
-writeFileSync(join(opt.out, indexName), indexJson);
+const indexJson = Buffer.from(JSON.stringify(index)), indexGz = gzipSync(indexJson, { level: 9 });
+const indexSha = createHash("sha256").update(indexGz).digest("hex");
+const indexName = "dsh-tree-index." + indexSha.slice(0, 16) + ".json.gz";
+writeFileSync(join(opt.out, indexName), indexGz);
 const manifest = {
   version: dsh.version, prefix, files: byPath.size, size: tree.length,
   sha256: createHash("sha256").update(tree).digest("hex"), chunks,
-  index: { url: indexName, size: indexJson.length, sha256: indexSha },
+  index: { url: indexName, size: indexGz.length, sha256: indexSha, encoding: "gzip", rawSize: indexJson.length, rawSha256: createHash("sha256").update(indexJson).digest("hex") },
+  start: { chunks: startChunks, files: startOrder.length, size: startSize },
 };
 writeFileSync(join(opt.out, "dsh-tree.json"), JSON.stringify(manifest, null, 2) + "\n");
 const served = chunks.reduce((n, c) => n + c.size, 0);
-console.log("DeepSeek Harness " + dsh.version + ": " + byPath.size + " files, " + (tree.length / 1048576).toFixed(1) + " MiB in " + chunks.length + " chunks (" + (served / 1048576).toFixed(1) + " MiB gzipped): " + opt.out + "/dsh-tree.json");
+const startServed = chunks.slice(0, startChunks).reduce((n, c) => n + c.size, 0);
+console.log("DeepSeek Harness " + dsh.version + ": " + byPath.size + " files, " + (tree.length / 1048576).toFixed(1) + " MiB in " + chunks.length + " chunks (" + (served / 1048576).toFixed(1) + " MiB gzipped); the start set " + startOrder.length + " files, " + (startSize / 1048576).toFixed(1) + " MiB in the first " + startChunks + " (" + (startServed / 1048576).toFixed(1) + " MiB gzipped): " + opt.out + "/dsh-tree.json");

@@ -1,6 +1,7 @@
 node_modules/
 /dist/
 /.dsh-stage/
+/.dsh-native-stage/
 /web/.webpod/
 /web/dist/
 /web/dist-exec/
