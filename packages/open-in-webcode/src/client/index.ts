@@ -1,0 +1,40 @@
+/**
+ * Page plugin: "Open a copy in WebCode" for a Session's folder. Chromium hands the files to
+ * WebCode's handoff page; other browsers, which cannot hand files to a tab of WebCode, clone the
+ * folder's origin repository there instead.
+ */
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import { open } from '@webpodjs/webcode-sdk'
+import { en, zh } from './locales.ts'
+import { OpenInWebCode, WEBCODE_ORIGIN } from './OpenInWebCode.tsx'
+import { pageFs } from './page-pod.ts'
+
+/** Cordis plugin name used by loader diagnostics. */
+export const name = 'webdsh-open-in-webcode'
+
+/** Required services. */
+export const inject = ['slots', 'locale', 'sessions']
+
+/** @returns whether this browser is Chromium, whose tabs keep their opener across WebCode's isolation. */
+function isChromium(): boolean {
+  const brands = (navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] } }).userAgentData?.brands
+  return brands?.some(b => b.brand === 'Chromium') ?? false
+}
+
+/** Register the action in the Session header. */
+export function apply(ctx: Context): void {
+  const namespace = 'webdshWebcode'
+  ctx.effect(() => ctx.locale.register(namespace, { zh, en }), 'webdsh-webcode.copy')
+  const injected = {
+    fs: pageFs(),
+    openProject: (project: Parameters<typeof open>[0]) => open(project, { origin: WEBCODE_ORIGIN }),
+    canHandOffFiles: isChromium(),
+    now: () => performance.now(),
+  }
+  ctx.effect(() => ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+    name: 'conversation.session.header.utilities', id: 'webdsh-webcode', order: -9, locale: namespace,
+    inject: () => injected,
+  }, OpenInWebCode)), 'webdsh-webcode.action')
+}
