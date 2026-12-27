@@ -21,7 +21,7 @@
 
 - insert:
     - id: credentials-browser
-      name: '@webpodjs/webdsh-credentials-browser'
+      name: '@webdsh/dsh-credentials-browser'
       config:
         requestTimeoutMs: 10000
         maxWriteAttempts: 8

@@ -1,12 +1,12 @@
-# @webpodjs/webdsh-bundle
+# @webdsh/dsh-bundle
 
 The DeepSeek Harness bundle that adapts the `web` profile to a Host running inside a browser pod. The webdsh profile stacks it last:
 
 ```json
-{ "dsh": { "profile": { "bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "@webpodjs/webdsh-bundle"] } } }
+{ "dsh": { "profile": { "bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "@webdsh/dsh-bundle"] } } }
 ```
 
-[`profile.json`](profile.json) is that manifest; the page writes it to `$DSH_HOME/profiles/webdsh/package.json` before it starts the Host with `--profile webdsh`. The bundle and `@webpodjs/webdsh-credentials-browser` must resolve from the DeepSeek Harness installation (its `node_modules`), as the shipped bundles do.
+[`profile.json`](profile.json) is that manifest; the page writes it to `$DSH_HOME/profiles/webdsh/package.json` before it starts the Host with `--profile webdsh`. The bundle and `@webdsh/dsh-credentials-browser` must resolve from the DeepSeek Harness installation (its `node_modules`), as the shipped bundles do.
 
 ## What the patch changes
 

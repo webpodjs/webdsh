@@ -1,5 +1,5 @@
 {
-  "name": "@webpodjs/webdsh-credentials-browser",
+  "name": "@webdsh/dsh-credentials-browser",
   "version": "0.1.0",
   "description": "DeepSeek Harness credentials provider whose values stay in the browser page's encrypted IndexedDB vault",
   "type": "module",

@@ -16,7 +16,7 @@ if (install === undefined || home === undefined) {
   process.exit(2)
 }
 const require = createRequire(join(install, 'package.json'))
-const { serveCredentials, Vault } = await import(require.resolve('@webpodjs/webdsh-credentials-browser/page'))
+const { serveCredentials, Vault } = await import(require.resolve('@webdsh/dsh-credentials-browser/page'))
 const bin = join(install, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
 
 const vault = await Vault.open({ database: 'boot-smoke' })

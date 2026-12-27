@@ -1,5 +1,5 @@
 {
-  "name": "@webpodjs/webdsh-bundle",
+  "name": "@webdsh/dsh-bundle",
   "version": "0.1.0",
   "description": "The webdsh bundle: the browser-page layer over the DeepSeek Harness web profile",
   "type": "module",
@@ -19,7 +19,7 @@
     }
   },
   "dependencies": {
-    "@webpodjs/webdsh-credentials-browser": "0.1.0"
+    "@webdsh/dsh-credentials-browser": "0.1.0"
   },
   "scripts": {
     "smoke": "node test/boot-smoke.mjs"

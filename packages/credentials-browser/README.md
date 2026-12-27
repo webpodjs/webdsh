@@ -1,4 +1,4 @@
-# @webpodjs/webdsh-credentials-browser
+# @webdsh/dsh-credentials-browser
 
 A DeepSeek Harness credentials provider (`ctx.credentials`) for a Host that runs inside a browser pod. Values stay in the page:
 
@@ -10,7 +10,7 @@ A DeepSeek Harness credentials provider (`ctx.credentials`) for a Host that runs
 ## Wiring
 
 ```ts
-import { mountApiKeyLogin, serveCredentials, Vault } from '@webpodjs/webdsh-credentials-browser/page'
+import { mountApiKeyLogin, serveCredentials, Vault } from '@webdsh/dsh-credentials-browser/page'
 
 const vault = await Vault.open()
 mountApiKeyLogin(document.querySelector('#sign-in')!, { vault })
@@ -25,7 +25,7 @@ Composition row (the webdsh bundle inserts it and disables `credentials`):
 
 ```yaml
 - id: credentials-browser
-  name: '@webpodjs/webdsh-credentials-browser'
+  name: '@webdsh/dsh-credentials-browser'
   config:
     requestTimeoutMs: 10000   # how long one operation waits for the page
     maxWriteAttempts: 8       # conditional record writes before a modify gives up
