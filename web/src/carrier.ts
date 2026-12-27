@@ -13,15 +13,9 @@ const DROP_RESPONSE = /^(?:set-cookie|content-encoding|content-length|transfer-e
 /** The pod's WebSocket client (WebPod's pod.net.webSocket), as the Client's ConnectionWebSocket factory takes it. */
 type PodWebSocketFactory = (url: string) => WebSocket;
 
-interface PodNetWithWebSocket {
-	webSocket?(url: string, protocols?: string | string[]): WebSocket;
-}
-
-/** The pod's WebSocket client, or why there is none (a WebPod before pod.net.webSocket). */
+/** The pod's WebSocket client. */
 export function podWebSocketFactory(pod: Pod): PodWebSocketFactory {
-	const net = pod.net as unknown as PodNetWithWebSocket;
-	if (typeof net.webSocket !== "function") throw new Error("this WebPod has no pod.net.webSocket: WebDSH needs a WebPod with it");
-	return (url) => net.webSocket!(url);
+	return (url) => pod.net.webSocket(url);
 }
 
 /**

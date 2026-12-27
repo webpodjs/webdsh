@@ -1,9 +1,9 @@
 // The Host: DeepSeek Harness's Host plugin tree, a host process of the pod (host/webdsh-host.mjs, in the tree at its
 // prefix). It listens on a port of the pod; once it does it writes a line READY_MARK + JSON to its stdout, with its
 // launch URL and the index injections the Client's boot needs (host/webdsh-host.mjs).
-import type { Pod, PodProcess } from "@webpodjs/sdk";
+import type { Pod } from "@webpodjs/sdk";
 import profileTemplate from "../../packages/bundle/profile.json";
-import { type HostChannel, serveCredentials, vault } from "./credentials";
+import { serveCredentials, vault } from "./credentials";
 import type { TreeManifest } from "./hostTree";
 
 /** The Host's port in the pod (dsh.json). */
@@ -52,12 +52,10 @@ export async function startHost(pod: Pod, manifest: TreeManifest, profile = DEFA
 	const t0 = performance.now();
 	const [credentials] = await Promise.all([vault, initProfile(pod, profile)]);
 	// Its credentials come from the page's vault over its IPC channel (credentials.ts), so the Host has one.
-	// (`ipc` is the SDK's from 0.6.2 on.)
-	const options = { cwd: "/workspace", env: { HOME: HOST_HOME }, ipc: true } as Parameters<Pod["spawn"]>[2];
-	const p = pod.spawn("node", [manifest.prefix + "/webdsh-host.mjs", "--profile", profile, "--port", String(HOST_PORT)], options) as PodProcess & { ipc?: HostChannel };
+	const p = pod.spawn("node", [manifest.prefix + "/webdsh-host.mjs", "--profile", profile, "--port", String(HOST_PORT)], { cwd: "/workspace", env: { HOME: HOST_HOME }, ipc: true });
 	if (!p.ipc) {
 		void p.kill("SIGKILL");
-		throw new Error("this WebPod SDK cannot give the Host an IPC channel (spawn's ipc option: 0.6.2 or later)");
+		throw new Error("the Host has no IPC channel: it did not start as a host process");
 	}
 	const stopServing = serveCredentials(credentials, p.ipc);
 	void p.exit.finally(stopServing).catch(() => {});

@@ -3,7 +3,7 @@
 // stores the DeepSeek API key before any Host runs.
 import { DEEPSEEK_API_KEY, mountApiKeyLogin, Vault } from "../../packages/credentials-browser/src/page.ts";
 
-export { serveCredentials, type HostChannel } from "../../packages/credentials-browser/src/page.ts";
+export { serveCredentials } from "../../packages/credentials-browser/src/page.ts";
 
 /** The vault, opened once per page. */
 export const vault: Promise<Vault> = Vault.open();
