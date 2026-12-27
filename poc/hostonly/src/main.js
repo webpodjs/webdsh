@@ -49,8 +49,9 @@ async function main() {
   await pod.hostExec.addTree(await chunksP, { roots: manifest.roots });
   mark("treeAdded");
 
-  const env = { DSH_HOME: "/root/.dsh", HOME: "/root", NARB_DISABLE_NATIVE_CACHE: "1", ...(q.get("timing") ? { DSH_POC_TIMING: "1" } : {}), ...(q.get("stats") ? { WEBPOD_HOST_STATS: "1", DSH_POC_EXIT: "1" } : {}), ...window.__DSH_POC_ENV };
+  const env = { DSH_HOME: "/root/.dsh", HOME: "/root", NARB_DISABLE_NATIVE_CACHE: "1", ...(q.get("timing") ? { DSH_POC_TIMING: "1" } : {}), ...(q.get("stats") ? { WEBPOD_HOST_STATS: "1", DSH_POC_EXIT: "1" } : {}), ...(q.get("nohook") ? { DSH_POC_NO_HOOK: "1" } : {}), ...window.__DSH_POC_ENV };
   if (q.get("cmd") === "hmr") return hmrProbe(pod, env);
+  if (q.get("cmd") === "hmr-e2e") return hmrE2e(pod, env, manifest);
   if (q.get("cmd") === "exec") {
     const argv = JSON.parse(q.get("argv"));
     const r = await pod.exec(argv[0], argv.slice(1), { cwd: "/workspace", env });
@@ -108,6 +109,39 @@ async function hmrProbe(pod, env) {
   const r = await pod.exec("node", ["/opt/dsh-poc/hmr-probe.mjs"], { cwd: "/workspace", env });
   window.__result = { T, hmr: r };
   log(JSON.stringify(window.__result, null, 1));
+}
+
+// HMR end to end in dsh web: a plugin of the profile's (its patch enables source watching), changed while dsh web runs;
+// its apply() writes its version to /workspace/hmr-out.txt. The profile's patch is put back at the end.
+async function hmrE2e(pod, env, manifest) {
+  const profile = "/root/.dsh/profiles/web";
+  const plugin = (v) => 'import { writeFileSync } from "node:fs";\nexport const name = "poc-hmr";\nexport function apply(ctx) {\n  writeFileSync("/workspace/hmr-out.txt", ' + JSON.stringify(v) + ');\n  ctx.on("dispose", () => writeFileSync("/workspace/hmr-disposed.txt", ' + JSON.stringify(v) + '));\n}\n';
+  await pod.fs.mkdir(profile, { recursive: true }).catch(() => {});
+  const patchFile = profile + "/cordis.patch.yml";
+  const before = await pod.fs.readFile(patchFile, "utf8").catch(() => null);
+  await pod.fs.writeFile(patchFile, '- id: hmr\n  disabled: false\n  config:\n    root: ["."]\n- insert:\n    - id: poc-hmr\n      name: ./poc-hmr.mjs\n');
+  await pod.fs.writeFile(profile + "/poc-hmr.mjs", plugin("v1"));
+  for (const f of ["/workspace/hmr-out.txt", "/workspace/hmr-disposed.txt"]) await pod.fs.rm(f).catch(() => {});
+  const read = (f) => pod.fs.readFile(f, "utf8").catch(() => null);
+  const until = async (f, want, ms) => { const t0 = performance.now(); for (;;) { const v = await read(f); if (v === want) return Math.round(performance.now() - t0); if (performance.now() - t0 > ms) return "timeout (" + v + ")"; await new Promise((r) => setTimeout(r, 100)); } };
+  const proc = pod.spawn("node", [manifest.prefix + "-poc/dsh-entry.mjs", "web", "--no-open", "--host", "127.0.0.1", "--port", "4567"], { cwd: "/workspace", env });
+  void pump(proc.stdout, "");
+  void pump(proc.stderr, "[stderr] ");
+  const r = { T };
+  try {
+    r.v1Ms = await until("/workspace/hmr-out.txt", "v1", 60000);
+    mark("v1");
+    await new Promise((res) => setTimeout(res, 1500));
+    await pod.fs.writeFile(profile + "/poc-hmr.mjs", plugin("v2"));
+    r.v2Ms = await until("/workspace/hmr-out.txt", "v2", 20000);
+    r.disposedV1 = await read("/workspace/hmr-disposed.txt");
+    mark("v2");
+  } finally {
+    await proc.kill().catch(() => {});
+    await pod.fs.writeFile(patchFile, before ?? "[]\n");
+  }
+  window.__result = { ...r, hmr: true };
+  log(JSON.stringify(window.__result));
 }
 
 main().catch((e) => { log("FAILED: " + (e?.stack ?? e)); window.__result = { T, error: String(e?.message ?? e) }; });
