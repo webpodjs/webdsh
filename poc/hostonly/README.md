@@ -11,6 +11,13 @@ npx vite                           # http://localhost:5180, execution origin on 
 node scripts/bench.mjs --fresh --runs 3 --hold 5   # headless Chromium; one JSON line per run
 ```
 
+A conversation turn (a DeepSeek API key in a file, passed to dsh web's environment; never in a URL):
+
+```sh
+DSH_POC_KEY_FILE=<key file> UI_SCRIPT=$PWD/scripts/ui-chat.mjs node scripts/bench.mjs --query ui=1
+# CHAT_PROMPT, CHAT_FILE (the file the turn should write), CHAT_APPROVE=1 (allow commands without the sandbox)
+```
+
 Page query: `pod=<id>` (pod id), `ui=1` (expose the client through the sign-in proxy and open it), `cmd=hmr`
 (the HMR probe), `cmd=exec&argv=<JSON argv>` (run one command), `entry=bin` (start `lib/bin.js` itself).
 
@@ -31,8 +38,9 @@ Page query: `pod=<id>` (pod id), `ui=1` (expose the client through the sign-in p
   `runCli()`; and host-exec's ESM resolution does not go through the cascaded loader's `resolve`/`resolveSync` unless
   a module hook is registered, which DSH's profile resolution replaces. The entry registers a pass-through
   `registerHooks` resolve hook and calls `runCli()`.
-- `scripts/patch-host-exec.mjs`: a stand-in for `node-addon-require-builtin`'s native binding in the installed
-  host-exec (`requireBuiltin` forwarding to node's internal require), with `NARB_DISABLE_NATIVE_CACHE=1`.
+- `scripts/patch-host-exec.mjs`: stand-ins in the installed host-exec for `node-addon-require-builtin`'s native
+  binding (`requireBuiltin` forwarding to node's internal require; with `NARB_DISABLE_NATIVE_CACHE=1`) and for
+  `@deepseek-ai/node-addon-system`'s `flock` (always granted: one DSH process), which a session's first turn needs.
 - `probe/auth-proxy.mjs`: dsh web signs browsers in with a cookie, which a WebPod preview cannot set (a service
   worker's responses set no cookies; `pod.fetch` does not show `Set-Cookie`). The proxy signs in with the launch
   token and forwards requests and WebSocket upgrades with the cookie.
