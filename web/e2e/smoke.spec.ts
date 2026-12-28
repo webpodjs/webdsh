@@ -58,9 +58,14 @@ async function boot(page: Page, key?: string) {
   // Continue can be disabled a while (DSH 0.4): clicked once it is enabled. Only that dialog's (another dialog's
   // Continue, disabled until it is filled in, would hold every action up).
   const notice = page.getByRole("dialog", { name: "Preview Notice" }).getByRole("button", { name: "Continue", exact: true });
+  // After the handler, an action waits for the dialog to go: a click that did not close it (made as it opened, or one
+  // that leads to another Continue) held that action up to its timeout. Clicked again until the dialog is gone.
   await page.addLocatorHandler(notice, async (b) => {
     await expect(b).toBeEnabled({ timeout: 30_000 });
-    await b.click();
+    await expect(async () => {
+      if (await b.isVisible()) await b.click({ timeout: 2_000 });
+      await expect(b).toBeHidden({ timeout: 3_000 });
+    }).toPass({ timeout: 30_000 });
   });
   return { log, times };
 }
