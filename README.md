@@ -15,6 +15,7 @@ The page loads DSH's web Client (its released web frontend, unchanged) at once, 
 | `host/` | what runs in the pod: `webdsh-host.mjs`, the Host launcher |
 | `packages/` | WebDSH's own DSH plugins (npm packages, `@webdsh/dsh-<name>`), packed into the Host tree's `node_modules` |
 | `web/` | the page (a Vite app): the web frontend's files, the pod's boot, the Host's start and the Client's carrier to it |
+| `deploy/` | the site, dsh.webpod.top: a Cloudflare Worker with static assets ([deploy/README.md](deploy/README.md)) |
 | `docs/` | [architecture](docs/architecture.md) |
 
 ## Quick start
@@ -24,7 +25,7 @@ node pack/pack.mjs                       # dist/dsh-pack (npm install of the rel
 cd web && npm install && npm run dev     # http://localhost:8090
 ```
 
-`?pod=<id>` picks the pod (default `webdsh`), `?profile=<name>` the DSH profile the Host boots (default `webdsh`).
+`?pod=<id>` picks the pod (default `webdsh`; on a deployment other than `dsh.webpod.top`, `webdsh-<its host's first label>`: deploy/README.md, "Storage"), `?profile=<name>` the DSH profile the Host boots (default `webdsh`).
 
 ### With a WebPod built from source
 

@@ -1,0 +1,16 @@
+{
+  "name": "webdsh-site",
+  "version": "0.0.0",
+  "private": true,
+  "description": "WebDSH's site: the page and the Host tree as static assets, and a Worker for the page",
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.169.1"
+  }
+}

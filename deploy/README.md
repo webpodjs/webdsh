@@ -1,0 +1,98 @@
+# Deploying WebDSH
+
+WebDSH is one site of its own, `dsh.webpod.top`: a Cloudflare Worker with static assets (this directory). Its pods run
+in WebPod's execution origins and its previews on WebPod's preview origin, shared with every WebPod app.
+
+| Origin | What | Where |
+|---|---|---|
+| Site | The page (`web/`'s build), the web frontend's files, the packed Host tree under `/dsh/` (`pack/pack.mjs`) | `https://dsh.webpod.top` (Worker `webdsh`, a Custom Domain); this directory |
+| Execution | The pod's frame (engine, FS, net and host-exec Workers) | `https://webpodexec.top/webpod/v<version>/` (webpodjs/webpod-exec); in Safari and on iPhone and iPad `https://exec.webpod.top/webpod/v<version>/` (webpod.top's site, the same Worker) |
+| Previews | Forwarded ports (`pod.net.expose`, the open_preview tool) | `https://<id>.webpodsandbox.top`, the SDK's default (webpodjs/webpod-sandbox) |
+| WebCode | "Open a copy in WebCode" (`packages/open-in-webcode`) | `https://code.webpod.top` |
+
+`<version>` is the page's WebPod version (`web/webpod.json`, `@webpodjs/sdk`): both execution origins must serve it
+before the site is deployed with it, or the pod's boot fails with `ENGINE_UNAVAILABLE` (webpod-exec's README,
+"Versions served").
+
+## Headers
+
+The page's own headers are the Worker's (`src/worker.js`): they depend on the browser. The static files' are in
+`_headers`.
+
+- **Isolation.** The pod's frame must be cross-origin isolated (`SharedArrayBuffer`). Chromium isolates it under any
+  page (the frame's `Document-Isolation-Policy`), Firefox and Safari only under a cross-origin isolated page. And the
+  page must not send `Cross-Origin-Opener-Policy: same-origin` where "Open a copy in WebCode" hands files over: WebCode's
+  handoff page reaches its opener, which COOP would cut it off from (Chromium only; other browsers clone the folder's
+  remote instead). So the page has `Document-Isolation-Policy: isolate-and-require-corp` in Chromium 137 and later
+  on desktop (by its client hints, `Sec-CH-UA`'s `"Chromium"` version and `Sec-CH-UA-Mobile`, or else its user agent;
+  not on Android, which has no Document-Isolation-Policy yet) and `Cross-Origin-Opener-Policy: same-origin` elsewhere;
+  both with `Cross-Origin-Embedder-Policy: require-corp`, as every file has. The page hands files to WebCode under the
+  same condition (packages/open-in-webcode), and clones the folder's remote elsewhere. Everything the page loads is its
+  own (`Cross-Origin-Resource-Policy: same-origin`). `Vary: Sec-CH-UA, Sec-CH-UA-Mobile, User-Agent`.
+- **Content Security Policy** (the page's): scripts and styles of the site only, and inline ones (the Client's boot
+  gate in `index.html`, and the Host's index injections, which the page applies as it boots); `'unsafe-eval'` (the web
+  frontend compiles code) and `'wasm-unsafe-eval'`; requests to the site (`connect-src 'self'`: the Host is
+  reached through the pod, its HTTP through the service worker) and to `https://api.deepseek.com`, where the sign-in
+  panel checks an API key before it stores it (`/models`, packages/credentials-browser); frames of the execution origins (`EXEC_ORIGINS` in
+  `wrangler.toml`, the build's) and of the previews; no site frames the page (`frame-ancestors 'none'`). The zone's Web Analytics must not inject its beacon into the page's HTML (`static.cloudflareinsights.com`, refused by this policy; webpod.top's zone does it for `exec.webpod.top`'s frame today).
+- **Not stored**: the page has `Cache-Control: no-store`, so WebKit keeps it in no back-forward cache, frozen with its
+  pod open.
+
+## The Host tree and caching
+
+- What a path with a content hash names never changes, and is cached for good (`Cache-Control: public,
+  max-age=31536000, immutable`): the page's build (`/webdsh/`), the web frontend's (`/assets/`), both Vite's
+  `<name>-<8 characters>.<ext>`, the Host tree's chunks (`/dsh/dsh-tree.<hash>.gz`) and its index
+  (`/dsh/dsh-tree-index.<hash>.json`). A file under `/webdsh/` or `/assets/` without a hash in its name (the web
+  frontend's `assets/fonts/Montserrat-OFL.txt`) gets a rule of its own from `build.sh`, which revalidates it. The rest
+  is revalidated (`no-cache`): `/dsh/dsh-tree.json`, which names the chunks of the deployed build, the service worker,
+  the manifest, the icons.
+- The page keeps the tree's chunks in the Cache API by their URLs (`web/src/hostTree.ts`) and drops those of other
+  builds: a deploy downloads only the chunks that changed.
+- The chunks are gzipped by `pack.mjs` and served as they are (`application/gzip`, no `Content-Encoding`): Cloudflare
+  does not compress them again, and the page decodes them. Each is well under the static assets' 25 MiB per file;
+  `build.sh` fails on a file over 22 MiB.
+- A deploy replaces the site's files: a tab still open on the former build that has not got its chunks yet fails to
+  get them (404). The page then asks to be reloaded (`web/src/stale.ts`), as it does when a chunk of its own build is
+  gone (Vite's `vite:preloadError`).
+- The site has no other paths: the web frontend has no routes of its own (no history API; a session is the page's
+  state), and the Host's paths (`/api`, `/plugins`, `/connect`, ...) are the service worker's (`web/src/routes.ts`). Any
+  other path is 404.
+
+## Storage
+
+Browsers partition a frame's storage by the top-level site: `dsh.webpod.top`, `dsh-staging.webpod.top` and
+`code.webpod.top` are all `webpod.top`'s, so their pods are in the same storage of each execution origin, under one
+quota (WebCode's and WebDSH's together). They do not meet: a pod is its id's. WebDSH's default id is by its host
+(`web/src/podId.ts`): `webdsh` on `dsh.webpod.top` (and locally), `webdsh-<the host's first label>` on any other, so
+staging's pod is `webdsh-dsh-staging` and never production's (`?pod=` picks another). The page's own storage (the
+API key vault, the Cache API's chunks, its service worker) is its origin's.
+
+## Build and check locally
+
+```sh
+sh deploy/deploy.sh --no-deploy          # pack, the page with the deployment's execution origins, deploy/dist/public, tests
+(cd deploy && npx wrangler dev --port 8788)
+```
+
+`deploy/dist/public` has no `webpod/`: the pods boot in the execution origin, from its own files. To try the site
+with an execution origin of your own (a build's `web/dist-exec` served with webpod-exec's headers, its
+`sdk/webpod-exec.json` listing the site's origin), build with `WEBDSH_EXEC_URL=<its URL>`, and run `wrangler dev` with
+`--var EXEC_ORIGINS:<its origin>`.
+
+## Deploy
+
+Logged in with `npx wrangler login` or `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit for the account, Workers Routes:
+Edit and DNS: Edit for the `webpod.top` zone, for the Custom Domain):
+
+```sh
+sh deploy/deploy.sh --env staging        # dsh-staging.webpod.top (and workers.dev), to try a build first
+sh deploy/deploy.sh --env production     # dsh.webpod.top
+```
+
+`deploy.sh` packs the Host tree (`pack/pack.mjs`), builds the page with the deployment's execution origins
+(`WEBDSH_EXEC_URL`, by default `https://webpodexec.top/`; `WEBDSH_EXEC_SAME_SITE_URL`, by default
+`https://exec.webpod.top/webpod/v<version>/`; `WEBDSH_EXEC_SAME_SITE`, by default `webkit`), stages the site
+(`build.sh`), runs the Worker's tests and deploys it. Staging is a Worker of its own (`webdsh-staging`) on
+`dsh-staging.webpod.top`, webpod.top's site as the same-site execution origin requires (workers.dev is another site);
+the top level (`webdsh-dev`) touches neither.

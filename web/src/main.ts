@@ -10,7 +10,9 @@ import { installCarrier, podWebSocketFactory, signIn } from "./carrier";
 import { askForApiKey, vault } from "./credentials";
 import { DEFAULT_PROFILE, HOST_ORIGIN, startHost } from "./host";
 import { addHostTree } from "./hostTree";
+import { defaultPodId } from "./podId";
 import { execution } from "./pods";
+import { isStaleBuild, showReloadPrompt } from "./stale";
 
 const params = new URL(location.href).searchParams;
 const gate = (globalThis as { __DSH_BOOT_READY__?: PromiseWithResolvers<void> }).__DSH_BOOT_READY__ ??= Promise.withResolvers<void>();
@@ -20,7 +22,7 @@ const t0 = performance.now();
 
 /** The pod: host processes first (the Host is one); Linux when a command needs it (guest "on-demand"). */
 const pod: Promise<Pod> = bootPod({
-	id: params.get("pod") ?? "webdsh",
+	id: params.get("pod") ?? defaultPodId(location.hostname),
 	image: "node-fast",
 	guest: "on-demand",
 	hostExec: { node: true },
@@ -78,5 +80,12 @@ async function boot(): Promise<void> {
 
 boot().catch((e) => {
 	console.error("[webdsh]", e);
+	if (isStaleBuild(e)) showReloadPrompt();
 	gate.reject(e);
+});
+// A chunk of the page's build that is gone (a deploy replaced it while this tab was open): the same.
+addEventListener("vite:preloadError", (e) => {
+	e.preventDefault();
+	console.error("[webdsh]", (e as Event & { payload?: unknown }).payload);
+	showReloadPrompt();
 });

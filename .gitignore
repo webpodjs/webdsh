@@ -7,7 +7,10 @@ node_modules/
 /web/dist-exec/
 /web/test-results/
 /web/playwright-report/
+/deploy/dist/
+/deploy/.wrangler/
 *.log
 .DS_Store
 .env
 .env.*
+/deploy/package-lock.json
