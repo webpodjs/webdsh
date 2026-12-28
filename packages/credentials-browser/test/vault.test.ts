@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { maskCredential, Vault } from '../src/vault.ts'
 
 let databases = 0
@@ -73,6 +73,36 @@ describe('Vault', () => {
     await vault.writeRecord('a/b', { kind: 'grant', payload: { token: 't' } }, 0)
     expect(changes).toEqual([{ space: 'reference', name: 'A', writer }, { space: 'record', name: 'a/b', writer: undefined }])
     vault.close()
+  })
+
+  it('keeps a key for the page only where a CryptoKey cannot be stored', async () => {
+    const database = `vault-test-${databases++}`
+    const put = IDBObjectStore.prototype.put
+    const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+      if (value instanceof CryptoKey) throw new DOMException('The object can not be cloned.', 'DataCloneError')
+      return put.call(this, value, key)
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const vault = await open(database)
+      expect(warn).toHaveBeenCalledOnce()
+      await vault.set('DEEPSEEK_API_KEY', 'sk-0123456789abcdefghij')
+      await vault.writeRecord('a/b', { kind: 'api-key', key: 'k1' }, 0)
+      expect(await vault.resolve('DEEPSEEK_API_KEY')).toBe('sk-0123456789abcdefghij')
+      vault.close()
+    } finally {
+      spy.mockRestore()
+      warn.mockRestore()
+    }
+    // (the next page stores its key; what the last one sealed reads as not set, a record keeps its version)
+    const reopened = await open(database)
+    expect(await reopened.describe('DEEPSEEK_API_KEY')).toEqual({ configured: false })
+    expect(await reopened.readRecord('a/b')).toEqual({ record: null, version: 1 })
+    await reopened.set('DEEPSEEK_API_KEY', 'sk-new-value-0123456789')
+    reopened.close()
+    const third = await open(database)
+    expect(await third.resolve('DEEPSEEK_API_KEY')).toBe('sk-new-value-0123456789')
+    third.close()
   })
 })
 

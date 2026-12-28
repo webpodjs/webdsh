@@ -138,8 +138,16 @@ export class Vault {
     const store = transaction.objectStore(META)
     let key: CryptoKey = fresh
     const existing = await promised(store.get(KEY_ID) as IDBRequest<CryptoKey | undefined>)
-    if (existing === undefined) store.put(fresh, KEY_ID)
-    else key = existing
+    if (existing === undefined) {
+      try {
+        store.put(fresh, KEY_ID)
+      } catch (error) {
+        // (WebKit wraps a stored CryptoKey with a master key from the system's key store; without one, as in an
+        // automated WebKit on macOS without a Keychain, it cannot be stored: a key for this page's life only)
+        if (!(error instanceof DOMException && error.name === 'DataCloneError')) throw error
+        console.warn('credentials vault: the encryption key cannot be stored here; values stored now last until the page is closed', error)
+      }
+    } else key = existing
     await completed(transaction)
     const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(database) : undefined
     return new Vault(db, key, crypto, channel)
@@ -181,9 +189,16 @@ export class Vault {
     return { iv, data }
   }
 
-  private async open(aad: string, sealed: Sealed): Promise<string> {
-    const plain = await this.crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: sealed.iv, additionalData: this.encoder.encode(aad) }, this.key, sealed.data)
+  /** The value sealed under this vault's key; undefined for one sealed under a key not stored (a page's only). */
+  private async open(aad: string, sealed: Sealed): Promise<string | undefined> {
+    let plain: ArrayBuffer
+    try {
+      plain = await this.crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: sealed.iv, additionalData: this.encoder.encode(aad) }, this.key, sealed.data)
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'OperationError') return undefined
+      throw error
+    }
     return this.decoder.decode(plain)
   }
 
@@ -255,8 +270,8 @@ export class Vault {
     checkRecordKey(key)
     this.assertOpen()
     const row = await promised(this.db.transaction(RECORDS).objectStore(RECORDS).get(key) as IDBRequest<RecordRow | undefined>)
-    if (row?.sealed === undefined) return { record: null, version: row?.version ?? 0 }
-    return { record: JSON.parse(await this.open(`${RECORDS}:${key}`, row.sealed)) as StoredRecord, version: row.version }
+    const text = row?.sealed === undefined ? undefined : await this.open(`${RECORDS}:${key}`, row.sealed)
+    return { record: text === undefined ? null : JSON.parse(text) as StoredRecord, version: row?.version ?? 0 }
   }
 
   /**
