@@ -31,7 +31,7 @@ export interface PreviewBrowserInjected {
 export type PreviewBrowserProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'webdshPreview'> & PreviewBrowserInjected
 
 /** The URL the frame loads for an address: a loopback address through its port's preview. */
-type FrameSource = { readonly state: 'none' } | { readonly state: 'resolving' } | { readonly state: 'ready'; readonly src: string } | { readonly state: 'failed' }
+type FrameSource = { readonly state: 'none' } | { readonly state: 'resolving' } | { readonly state: 'ready'; readonly src: string } | { readonly state: 'failed'; readonly reason?: string }
 
 function useFrameSource(net: PreviewNet, address: string | undefined, revision: number): FrameSource {
   const [source, setSource] = useState<FrameSource>({ state: 'none' })
@@ -43,7 +43,7 @@ function useFrameSource(net: PreviewNet, address: string | undefined, revision: 
     setSource({ state: 'resolving' })
     net.expose(target.port).then(
       (base) => { if (live) setSource({ state: 'ready', src: previewUrl(base, target.rest) }) },
-      (_refused: unknown) => { if (live) setSource({ state: 'failed' }) },
+      (refused: unknown) => { if (live) setSource({ state: 'failed', reason: refused instanceof Error ? refused.message : String(refused) }) },
     )
     return () => { live = false }
   }, [net, address, revision])
@@ -107,7 +107,7 @@ export function PreviewBrowser(props: PreviewBrowserProps): ReactNode {
           onClick={external === undefined ? undefined : () => { window.open(external, '_blank', 'noopener,noreferrer') }}><IconRightUpOutlineRegular size={14} /></button>
       </form>
       {failure !== undefined && <div className={css.failure} role="alert">{t(`error.${failure}`)}</div>}
-      {source.state === 'failed' && <div className={css.failure} role="status">{t('load.failed')}</div>}
+      {source.state === 'failed' && <div className={css.failure} role="status" title={source.reason}>{t('load.failed')}</div>}
       <div className={css.content}>
         {source.state === 'ready' && <iframe key={`${history.revision}`} className={css.frame} src={source.src} title={address}
           sandbox={PREVIEW_SANDBOX} referrerPolicy="no-referrer" />}
