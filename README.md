@@ -42,18 +42,21 @@ npm run link-webpod -- --restore      # back to the release web/webpod.json pins
 
 ## End-to-end tests
 
-`web/e2e/` has Playwright tests of the page in Chromium. They run against the dev server, on whichever WebPod the page has: the release, or a checkout linked as above.
+`web/e2e/` has Playwright tests of the page in Chromium, Firefox and WebKit (projects `chromium`, `firefox`, `webkit`). They run against the dev server, on whichever WebPod the page has: the release, or a checkout linked as above. With `WEBDSH_URL` set they test that deployment instead.
 
 ```sh
 cd web
-npx playwright install chromium   # once
-npm run e2e
+npx playwright install chromium firefox webkit   # once
+npm run e2e                                      # all three; -- --project chromium for one
+WEBDSH_URL=https://dsh-staging.webpod.top/ npm run e2e
 ```
+
+The `chromium` project runs Chromium itself (`channel: "chromium"`), not its headless shell, as desktop users have it: a deployment isolates the page with Document-Isolation-Policy on desktop Chromium.
 
 - **boot**: the pod boots, the sign-in panel is closed with "Later", the Host listens, the Client boots on it, and its connection to the Host holds. The Host's start needs no Linux (the guest stays `none`).
 - **conversation**, only with `DEEPSEEK_API_KEY` set: stores the key with the page's sign-in panel (which checks it against api.deepseek.com) and picks `/workspace` as the workspace. It then asks the agent to write and read back a file, serve it on a port, and call `open_preview`. It checks that the file is in the pod's workspace and that the Browser tab shows the page. The key is read from the environment only. It is typed into the panel, never written to a file or a log.
 
-The first run packs the Host tree (`node pack/pack.mjs`) if `dist/dsh-pack` is not there. Behind a TLS-inspecting egress gateway, set `PW_IGNORE_HTTPS_ERRORS=1`.
+Against the dev server, the first run packs the Host tree (`node pack/pack.mjs`) if `dist/dsh-pack` is not there. Behind a TLS-inspecting egress gateway, set `PW_IGNORE_HTTPS_ERRORS=1`.
 
 ## License
 
