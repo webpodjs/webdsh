@@ -17,6 +17,8 @@ const WEBCODE = "https://code.webpod.top/";
 const LOCAL_WEBCODE = process.env.WEBDSH_E2E_WEBCODE;
 
 test.use({ channel: "chromium", launchOptions: { args: ["--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets"] } });
+// (the shared mode is Chromium's: elsewhere the action opens a copy)
+test.skip(({ browserName }) => browserName !== "chromium", "Chromium only");
 
 /** The page as deployed for Chromium: Document-Isolation-Policy rather than COOP and COEP. */
 async function isolateByDocumentPolicy(page: Page) {
@@ -45,11 +47,23 @@ async function sessionAction(page: Page) {
   });
   test.skip(!shares, "the page's WebPod does not share its pods (WebPod 0.8.0)");
   await page.getByRole("button", { name: "Choose workspace" }).click();
-  const dialog = page.getByRole("dialog", { name: "Select Workspace Directory" });
-  await dialog.getByRole("button", { name: "Edit path" }).click();
-  await dialog.getByRole("textbox", { name: "Edit path" }).fill("/workspace/demo");
-  await dialog.getByRole("textbox", { name: "Edit path" }).press("Enter");
-  await dialog.getByRole("button", { name: "Open" }).click();
+  // (DSH 0.4's "Select folder"; 0.2's "Select Workspace Directory")
+  const dialog = page.getByRole("dialog", { name: /^(?:Select folder|Select Workspace Directory)$/ });
+  await expect(dialog).toBeVisible();
+  // Its listing first: a click on Edit path while it loads can be undone as the listing renders; clicked again until
+  // the path's text box is there.
+  await expect(dialog.getByText("Loading…")).toHaveCount(0);
+  const input = dialog.getByRole("textbox", { name: "Edit path" });
+  await expect(async () => {
+    if (!(await input.count())) await dialog.getByRole("button", { name: "Edit path" }).click();
+    await expect(input).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await input.fill("/workspace/demo");
+  await input.press("Enter");
+  const open = dialog.getByRole("button", { name: "Open" });
+  await expect(open).toBeEnabled();
+  await open.click();
+  await expect(dialog).toHaveCount(0);
   const composer = page.getByRole("textbox", { name: /Describe what you want to build/ });
   await composer.click();
   await composer.pressSequentially("hello");
