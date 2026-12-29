@@ -1,6 +1,7 @@
 // A tab open on a build the site no longer serves: a deploy replaced the site's files (deploy/README.md, "The Host tree
 // and caching"), and a file of the former build the page had not got yet is gone (404). The page asks to be reloaded,
-// which gets the deployed build (the page itself is never stored).
+// which gets the deployed build (the page itself is never stored). It does so too when its start failed, or takes
+// longer than a start does (main.ts), rather than leave the Client at "Loading plugins…".
 
 /** A file of the page's build that the site no longer has. */
 export class StaleBuildError extends Error {
@@ -13,30 +14,57 @@ export function isStaleBuild(e: unknown): boolean {
 }
 
 const TEXT = {
-	en: { message: "WebDSH has been updated. Reload the page to use the new version.", reload: "Reload" },
-	zh: { message: "WebDSH 已更新，请刷新页面以使用新版本。", reload: "刷新" },
+	en: {
+		updated: "WebDSH has been updated. Reload the page to use the new version.",
+		failed: "WebDSH could not start. Reload the page to try again.",
+		slow: "WebDSH is taking longer than usual to start. If it stays like this, reload the page.",
+		reload: "Reload",
+	},
+	zh: {
+		updated: "WebDSH 已更新，请刷新页面以使用新版本。",
+		failed: "WebDSH 未能启动，请刷新页面重试。",
+		slow: "WebDSH 启动比平时慢。如果一直没有进展，请刷新页面。",
+		reload: "刷新",
+	},
 };
 
-let shown = false;
+/** Why the page asks to be reloaded: a new build, a start that failed, or one that takes long. */
+export type ReloadReason = "updated" | "failed" | "slow";
 
-/** A notice over the page with a button that reloads it; once per page. */
-export function showReloadPrompt(): void {
-	if (shown) return;
-	shown = true;
+let bar: HTMLElement | undefined;
+let shownReason: ReloadReason | undefined;
+
+const RANK: Record<ReloadReason, number> = { slow: 0, failed: 1, updated: 2 };
+
+/**
+ * A notice over the page with a button that reloads it: one per page, which a weightier reason replaces (a slow start
+ * that then fails says so, a new build says that), and `hideReloadPrompt` takes away while it is a slow start's.
+ */
+export function showReloadPrompt(reason: ReloadReason = "updated"): void {
+	if (shownReason !== undefined && RANK[shownReason] >= RANK[reason]) return;
+	shownReason = reason;
 	const text = navigator.language.toLowerCase().startsWith("zh") ? TEXT.zh : TEXT.en;
-	const bar = document.createElement("div");
+	bar?.remove();
+	bar = document.createElement("div");
 	bar.className = "webdsh-stale";
 	bar.setAttribute("role", "alert");
 	const style = document.createElement("style");
 	style.textContent = CSS;
 	const message = document.createElement("span");
-	message.textContent = text.message;
+	message.textContent = text[reason];
 	const reload = document.createElement("button");
 	reload.type = "button";
 	reload.textContent = text.reload;
 	reload.onclick = () => location.reload();
 	bar.append(style, message, reload);
 	document.body.append(bar);
+}
+
+/** Takes the notice of a slow start away, once the page started after all. */
+export function hideReloadPrompt(): void {
+	if (shownReason !== "slow") return;
+	bar?.remove();
+	bar = shownReason = undefined;
 }
 
 const CSS = `

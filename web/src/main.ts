@@ -11,13 +11,15 @@ import { DEFAULT_PROFILE, HOST_ORIGIN, hostInjections, startHost } from "./host"
 import { addHostTree } from "./hostTree";
 import { defaultPodId } from "./podId";
 import { execution } from "./pods";
-import { isStaleBuild, showReloadPrompt } from "./stale";
+import { hideReloadPrompt, isStaleBuild, showReloadPrompt } from "./stale";
 
 const params = new URL(location.href).searchParams;
 const gate = (globalThis as { __DSH_BOOT_READY__?: PromiseWithResolvers<void> }).__DSH_BOOT_READY__ ??= Promise.withResolvers<void>();
 void gate.promise.catch(() => {});
 const log = (...args: unknown[]) => console.info("[webdsh]", ...args);
 const t0 = performance.now();
+/** After how long a start that has not opened the gate offers a reload. */
+const SLOW_START_MS = 90_000;
 
 /** The pod: host processes first (the Host is one); Linux when a command needs it (guest "on-demand"). */
 const pod: Promise<Pod> = bootPod({
@@ -74,9 +76,15 @@ async function boot(): Promise<void> {
 	gate.resolve();
 }
 
-boot().catch((e) => {
+// A start that takes far longer than one does (a cold one included) offers a reload, and so does one that failed.
+const slow = setTimeout(() => showReloadPrompt("slow"), SLOW_START_MS);
+boot().then(() => {
+	clearTimeout(slow);
+	hideReloadPrompt();
+}, (e) => {
+	clearTimeout(slow);
 	console.error("[webdsh]", e);
-	if (isStaleBuild(e)) showReloadPrompt();
+	showReloadPrompt(isStaleBuild(e) ? "updated" : "failed");
 	gate.reject(e);
 });
 // A chunk of the page's build that is gone (a deploy replaced it while this tab was open): the same.

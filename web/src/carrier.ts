@@ -90,5 +90,11 @@ export async function installCarrier(host: Promise<{ pod: Pod; origin: string }>
 	// A page loaded past the service worker while it is active already (a hard reload; in Firefox, at times, a new tab):
 	// no activation claims it, so it would wait for ever. The worker claims it when asked.
 	(await navigator.serviceWorker.ready).active?.postMessage({ type: "webdsh-claim" });
-	await controlled;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	await Promise.race([controlled, new Promise<never>((_, reject) => {
+		timer = setTimeout(() => reject(new Error("the service worker does not control this page (asked " + CLAIM_TIMEOUT_MS / 1000 + " s ago)")), CLAIM_TIMEOUT_MS);
+	})]).finally(() => clearTimeout(timer));
 }
+
+/** How long a page waits for the service worker it asked to claim it. */
+const CLAIM_TIMEOUT_MS = 10_000;
