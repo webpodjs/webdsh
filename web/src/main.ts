@@ -48,8 +48,23 @@ pod.then((p) => {
  */
 (globalThis as { __WEBDSH__?: unknown }).__WEBDSH__ = { pod };
 
+/**
+ * Another tab has the pod open: WebPod runs its host processes in that tab only (the tab that holds its workspace), and
+ * this tab's $HOME is in memory. The Host cannot start here: the page says so, and reloads once that tab has closed
+ * and this one has taken the pod over, so that it boots with the pod's own $HOME. It never resolves.
+ */
+async function openElsewhere(p: Pod): Promise<never> {
+	log("the pod is open in another tab: " + p.hostExec.status.reason);
+	showReloadPrompt("elsewhere");
+	while (p.hostExec.status.node !== "on") await new Promise((resolve) => setTimeout(resolve, 1000));
+	location.reload();
+	return new Promise<never>(() => {});
+}
+const heldElsewhere = (p: Pod) => p.hostExec.status.node === "unavailable" && /another tab/.test(p.hostExec.status.reason ?? "");
+
 const host = (async () => {
 	const p = await pod;
+	if (heldElsewhere(p)) await openElsewhere(p);
 	const manifest = await addHostTree(p);
 	const ready = await startHost(p, manifest, params.get("profile") ?? DEFAULT_PROFILE);
 	await signIn(p, ready.url);

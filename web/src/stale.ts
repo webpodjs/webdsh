@@ -20,6 +20,7 @@ const TEXT = {
 		failed: "WebDSH could not start. Reload the page to try again.",
 		slow: "WebDSH is taking longer than usual to start. If it stays like this, reload the page.",
 		stopped: "WebDSH's Host stopped. Reload the page to start it again.",
+		elsewhere: "WebDSH is already open in another tab. Use that tab, or close it: this one then reloads.",
 		reload: "Reload",
 	},
 	zh: {
@@ -27,17 +28,21 @@ const TEXT = {
 		failed: "WebDSH 未能启动，请刷新页面重试。",
 		slow: "WebDSH 启动比平时慢。如果一直没有进展，请刷新页面。",
 		stopped: "WebDSH 的 Host 已停止，请刷新页面重新启动。",
+		elsewhere: "WebDSH 已在另一个标签页中打开。请使用那个标签页，或关闭它，此页面随后会自动刷新。",
 		reload: "刷新",
 	},
 };
 
-/** Why the page asks to be reloaded: a new build, a start that failed or takes long, or a Host that stopped. */
-export type ReloadReason = "updated" | "failed" | "slow" | "stopped";
+/**
+ * Why the page asks to be reloaded: a new build, a start that failed or takes long, a Host that stopped, or the pod
+ * open in another tab.
+ */
+export type ReloadReason = "updated" | "failed" | "slow" | "stopped" | "elsewhere";
 
 let bar: HTMLElement | undefined;
 let shownReason: ReloadReason | undefined;
 
-const RANK: Record<ReloadReason, number> = { slow: 0, failed: 1, stopped: 1, updated: 2 };
+const RANK: Record<ReloadReason, number> = { slow: 0, failed: 1, stopped: 1, elsewhere: 1, updated: 2 };
 
 /**
  * A notice over the page with a button that reloads it: one per page, which a weightier reason replaces (a slow start

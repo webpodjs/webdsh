@@ -235,6 +235,28 @@ test("host stopped: the page says so, and its reload starts the Host again", asy
   await expect(alert).toHaveCount(0);
 });
 
+test("two tabs: the second tab of the pod says it is open in the first, and boots once that one closes", async ({ page, context, browserName }) => {
+  const { log: first } = await boot(page);
+  // (Playwright's WebKit has no OPFS: each tab's pod is in memory, its own)
+  test.skip(first.count(/OPFS sync access handles\) does not work here/) > 0, "no OPFS: a pod of each tab");
+  const second = await context.newPage();
+  const log = watch(second);
+  await second.goto("./");
+  // WebPod runs the pod's host processes in the tab that holds it only: the Host does not start here.
+  const alert = second.locator(".webdsh-stale");
+  await expect(alert).toContainText("WebDSH is already open in another tab", { timeout: 60_000 });
+  expect(log.count(/\[webdsh\] the pod is open in another tab: /), log.lines.join("\n")).toBe(1);
+  expect(log.count(/\[webdsh\] host: /), log.lines.join("\n")).toBe(0);
+  // (Playwright's Firefox loses track of a page once it reloads itself: the rest is left out there)
+  if (browserName === "firefox") return;
+  // The first tab closes: this one takes the pod over and reloads, and the Host starts here.
+  const client = log.until(/^\[webdsh\] Client boot after \d+ ms$/);
+  await page.close();
+  await client;
+  await expect(second.locator("[data-composer-input]")).toBeAttached();
+  await expect(alert).toHaveCount(0);
+});
+
 test("conversation: file tools and open_preview (DEEPSEEK_API_KEY)", async ({ page }) => {
   const key = process.env.DEEPSEEK_API_KEY;
   test.skip(!key, "DEEPSEEK_API_KEY is not set");
