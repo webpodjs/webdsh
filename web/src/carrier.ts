@@ -13,9 +13,17 @@ const DROP_RESPONSE = /^(?:set-cookie|content-encoding|content-length|transfer-e
 /** The pod's WebSocket client (WebPod's pod.net.webSocket), as the Client's ConnectionWebSocket factory takes it. */
 type PodWebSocketFactory = (url: string) => WebSocket;
 
+const connected = Promise.withResolvers<void>();
+/** The Client's first connection to the Host: its first WebSocket's first message (the Host's answer to the Client). */
+export const clientConnected = connected.promise;
+
 /** The pod's WebSocket client. */
 export function podWebSocketFactory(pod: Pod): PodWebSocketFactory {
-	return (url) => pod.net.webSocket(url);
+	return (url) => {
+		const ws = pod.net.webSocket(url);
+		ws.addEventListener("message", () => connected.resolve(), { once: true });
+		return ws;
+	};
 }
 
 /**

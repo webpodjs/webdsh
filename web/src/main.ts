@@ -6,9 +6,9 @@
 import { applyIndexInjections } from "@deepseek-ai/dsh-client-web/injections";
 import type { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
-import { installCarrier, podWebSocketFactory, signIn } from "./carrier";
+import { clientConnected, installCarrier, podWebSocketFactory, signIn } from "./carrier";
 import { DEFAULT_PROFILE, HOST_ORIGIN, hostInjections, startHost } from "./host";
-import { addHostTree } from "./hostTree";
+import { addHostTree, hostTreeComplete } from "./hostTree";
 import { defaultPodId } from "./podId";
 import { execution } from "./pods";
 import { hideReloadPrompt, isStaleBuild, showReloadPrompt } from "./stale";
@@ -91,7 +91,9 @@ async function boot(): Promise<void> {
 	}));
 	log("Client boot after " + Math.round(performance.now() - t0) + " ms");
 	gate.resolve();
-	preinstallTools(p);
+	// (once the Client has its connection to the Host and the Host has all its files: on a slow network the downloads,
+	// which keep the pod's network busy, held up the start of that connection past its 15 s)
+	void Promise.all([clientConnected, hostTreeComplete]).then(() => preinstallTools(p));
 }
 
 // A start that takes far longer than one does (a cold one included) offers a reload, and so does one that failed.

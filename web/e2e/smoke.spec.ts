@@ -189,6 +189,8 @@ test("hard reload: a page loaded past the service worker still boots", async ({ 
 
 test("unclaimed page: a page the service worker does not take says so and reloads", async ({ page, context, browserName }) => {
   test.skip(browserName !== "chromium", "Chromium's DevTools protocol");
+  // (two starts, the second after the 10 s the page waits for the worker: on a slow network, more than the default)
+  test.setTimeout(300_000);
   // A service worker that does not answer the page's request to claim it (as one of a build before that request).
   await context.route((url) => url.pathname.endsWith("/webdsh-sw.js"), async (route) => {
     const response = await route.fetch();

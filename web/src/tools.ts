@@ -3,7 +3,8 @@
 // with the boot's `tools`, whose failure, in a tab that does not run the pod's host processes, would fail the boot), each
 // downloaded on its first run. A command DSH runs in its sandbox (landlock-run, read-only but for its workspace) cannot
 // download its package: the download writes to ~/.webpod, which the sandbox denies, and the command fails with EACCES.
-// So once the Client is up and the page is idle, the page installs every package that is still lazy, one at a time.
+// So once the Client is connected to the Host, the Host tree is in and the page is idle, the page installs every package
+// that is still lazy, one at a time.
 // A failure is left for the next try (the network back, the next load): a command run meanwhile downloads its own.
 //
 // Then git and curl run once (--version), outside the sandbox: wpm checks a package's files the first time one of its
@@ -18,7 +19,7 @@ export const TOOLS: ToolLock[] = [
 	{ name: "@webpodjs/tool-curl", version: "8.23.0-wp.1", integrity: "sha512-L542dHzzJHulW8JIvMckTU873Loso2+578pdo3BOx2OfLaudjKnIMJT1o7yNY4BfG7izUmghgR+Hn2K1s4x1Pg==", commands: ["curl"] },
 ];
 
-/** How long after the Client's boot the downloads start. */
+/** How long after the Client's connection (and the Host tree) the downloads start. */
 const IDLE_MS = 10_000;
 
 const debug = (...args: unknown[]) => console.debug("[webdsh] tools:", ...args);
