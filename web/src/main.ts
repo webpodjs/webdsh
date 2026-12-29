@@ -12,6 +12,7 @@ import { addHostTree } from "./hostTree";
 import { defaultPodId } from "./podId";
 import { execution } from "./pods";
 import { hideReloadPrompt, isStaleBuild, showReloadPrompt } from "./stale";
+import { preinstallTools, TOOLS } from "./tools";
 
 const params = new URL(location.href).searchParams;
 const gate = (globalThis as { __DSH_BOOT_READY__?: PromiseWithResolvers<void> }).__DSH_BOOT_READY__ ??= Promise.withResolvers<void>();
@@ -28,6 +29,7 @@ const pod: Promise<Pod> = bootPod({
 	guest: "on-demand",
 	hostExec: { node: true },
 	waitFor: "host",
+	tools: TOOLS,
 	...(execution.frame ? { executionOrigin: execution.frame } : {}),
 });
 pod.then((p) => {
@@ -74,6 +76,7 @@ async function boot(): Promise<void> {
 	}));
 	log("Client boot after " + Math.round(performance.now() - t0) + " ms");
 	gate.resolve();
+	preinstallTools(p);
 }
 
 // A start that takes far longer than one does (a cold one included) offers a reload, and so does one that failed.

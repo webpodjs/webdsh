@@ -179,6 +179,36 @@ test("terminal: a shell of the Session's in the right sidebar (node-pty)", async
   await expect(rows).toContainText("term-ok-42");
 });
 
+test("tools: downloaded in the background, they run in DSH's sandbox", async ({ page }) => {
+  test.setTimeout(360_000);
+  const { log } = await boot(page);
+  // The page installs the pod's lazy tool packages once the Client is up: WebPod's defaults and WebDSH's git and curl.
+  if (!log.count(/\[webdsh\] tools: done after/)) await log.until(/^\[webdsh\] tools: done after \d+ ms$/);
+  const packages = await page.evaluate(async () => {
+    const pod = await (globalThis as unknown as { __WEBDSH__: { pod: Promise<any> } }).__WEBDSH__.pod;
+    return (await pod.tools.list()).map((t: { name: string; lazy?: string }) => t.name + (t.lazy ? " (lazy)" : "")).sort();
+  });
+  expect(packages).toEqual(
+    ["busybox", "coreutils", "curl", "git", "jq", "ripgrep"].map((t) => "@webpodjs/tool-" + t),
+  );
+  // In DSH's sandbox (landlock-run, read-only as its read-only mode runs a command): before, ls there failed with EACCES
+  // (its first run downloads coreutils into ~/.webpod, which the sandbox denies).
+  const runs = await page.evaluate(async () => {
+    const pod = await (globalThis as unknown as { __WEBDSH__: { pod: Promise<any> } }).__WEBDSH__.pod;
+    const sandboxed = "/opt/dsh/node_modules/@deepseek-ai/node-addon-system-linux-x64/bin/landlock-run --ro / --rw /dev/null -- ";
+    const out: Record<string, { code: number; out: string }> = {};
+    for (const [k, cmd] of Object.entries({ ls: "ls /", git: "git --version", curl: "curl --version" })) {
+      const r = await pod.exec("sh", ["-c", sandboxed + cmd + " 2>&1"], { cwd: "/workspace" });
+      out[k] = { code: r.code, out: r.stdout };
+    }
+    return out;
+  });
+  expect(runs.ls.code, runs.ls.out).toBe(0);
+  expect(runs.ls.out).toMatch(/\bworkspace\b/);
+  expect(runs.git, runs.git.out).toMatchObject({ code: 0, out: expect.stringMatching(/^git version 2\.56\.1/m) });
+  expect(runs.curl, runs.curl.out).toMatchObject({ code: 0, out: expect.stringMatching(/^curl 8\.23\.0/m) });
+});
+
 test("conversation: file tools and open_preview (DEEPSEEK_API_KEY)", async ({ page }) => {
   const key = process.env.DEEPSEEK_API_KEY;
   test.skip(!key, "DEEPSEEK_API_KEY is not set");
