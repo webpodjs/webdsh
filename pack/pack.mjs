@@ -9,8 +9,9 @@
 // and WebDSH's own packages come first, in chunks of their own (dsh-tree.json's start: the first start.chunks chunks),
 // the rest after them, by path.
 //
-// --no-build: packages/* as they are (by default each with a build script is built first, npm ci where it has no
-// node_modules).
+// --no-build: packages/* as they are (by default each with a build script is built first, after npm ci where its
+// node_modules was not installed from its package-lock.json as it is). --reinstall: the release and the packages'
+// node_modules installed again.
 //
 // Writes <out>/dsh-tree.json ({ version, prefix, files, size, sha256, chunks, index, start }), the chunks
 // (dsh-tree.<sha256 prefix>.gz: whole entries each, gzipped; chunks[i] = { url, size, sha256, encoding, offset,
@@ -141,7 +142,15 @@ for (const dir of existsSync(PACKAGES) ? readdirSync(PACKAGES).sort() : []) {
   if (!existsSync(join(pkgDir, "package.json"))) continue;
   const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
   if (!opt["no-build"] && pkg.scripts?.build) {
-    if (!existsSync(join(pkgDir, "node_modules"))) execFileSync("npm", [existsSync(join(pkgDir, "package-lock.json")) ? "ci" : "install", "--no-audit", "--no-fund"], { cwd: pkgDir, stdio: "inherit" });
+    // (again when its lock, or its package.json without one, is not the one node_modules was installed from)
+    const lock = existsSync(join(pkgDir, "package-lock.json")) ? "package-lock.json" : "package.json";
+    const installed = join(pkgDir, "node_modules", ".webdsh-installed");
+    const hash = createHash("sha256").update(readFileSync(join(pkgDir, lock))).digest("hex");
+    if (opt.reinstall || !existsSync(installed) || readFileSync(installed, "utf8") !== hash) {
+      rmSync(join(pkgDir, "node_modules"), { recursive: true, force: true });
+      execFileSync("npm", [lock === "package-lock.json" ? "ci" : "install", "--no-audit", "--no-fund"], { cwd: pkgDir, stdio: "inherit" });
+      writeFileSync(installed, hash);
+    }
     console.log("pack.mjs: building " + pkg.name);
     execFileSync("npm", ["run", "build"], { cwd: pkgDir, stdio: "inherit" });
   }
