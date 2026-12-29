@@ -138,16 +138,18 @@ async function chooseWorkspace(page: Page, path: string) {
   // (DSH 0.4's "Select folder"; 0.2's "Select Workspace Directory")
   const dialog = page.getByRole("dialog", { name: /^(?:Select folder|Select Workspace Directory)$/ });
   await expect(dialog).toBeVisible();
-  // Its listing first: a click on Edit path while it loads can be undone as the listing renders; clicked again until
-  // the path's text box is there.
+  // Its listing first. The dialog can render again while the path is typed (as its listing renders, or once the
+  // preview notice is gone), which leaves its text box; Edit path, the path and Enter again until the dialog's
+  // breadcrumb ends at the path's folder.
   await expect(dialog.getByText("Loading…")).toHaveCount(0);
   const input = dialog.getByRole("textbox", { name: "Edit path" });
+  const folder = dialog.getByRole("navigation").getByRole("button", { name: path.split("/").filter(Boolean).pop(), exact: true });
   await expect(async () => {
-    if (!(await input.count())) await dialog.getByRole("button", { name: "Edit path" }).click();
-    await expect(input).toBeVisible({ timeout: 2000 });
-  }).toPass({ timeout: 30_000 });
-  await input.fill(path);
-  await input.press("Enter");
+    if (!(await input.count())) await dialog.getByRole("button", { name: "Edit path" }).click({ timeout: 2000 });
+    await input.fill(path, { timeout: 2000 });
+    await input.press("Enter", { timeout: 2000 });
+    await expect(folder).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 60_000 });
   const open = dialog.getByRole("button", { name: "Open" });
   await expect(open).toBeEnabled();
   await open.click();
