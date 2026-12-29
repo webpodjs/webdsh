@@ -59,12 +59,30 @@ async function decodeFile(file: TreeFile, data: ArrayBuffer): Promise<Uint8Array
 	return out;
 }
 
+/**
+ * How long a download waits before each new try: a request that failed (the network, a server error, a 404 just after
+ * a deploy, while the site's new files are not on every edge yet) is tried again for about half a minute, within the
+ * minute WebPod gives a part of a deferred tree to load.
+ */
+const RETRY_MS = [1000, 2000, 4000, 8000, 16000];
+
 async function fetchBytes(url: string, priority: RequestPriority = "auto"): Promise<ArrayBuffer> {
-	const r = await fetch(url, { priority });
-	// A chunk dsh-tree.json named is gone: a deploy replaced the site's files since the page loaded.
-	if (r.status === 404 || r.status === 410) throw new StaleBuildError(url + ": HTTP " + r.status);
-	if (!r.ok) throw new Error(url + ": HTTP " + r.status);
-	return r.arrayBuffer();
+	for (let attempt = 0; ; attempt++) {
+		let error: Error;
+		try {
+			// (a try again past the HTTP cache, which may keep what failed)
+			const r = await fetch(url, { priority, ...(attempt ? { cache: "reload" as const } : {}) });
+			if (r.ok) return await r.arrayBuffer();
+			// A chunk dsh-tree.json named that is still gone: a deploy replaced the site's files since the page loaded.
+			error = r.status === 404 || r.status === 410 ? new StaleBuildError(url + ": HTTP " + r.status) : new Error(url + ": HTTP " + r.status);
+		} catch (e) {
+			error = e instanceof Error ? e : new Error(String(e));
+		}
+		const wait = RETRY_MS[attempt];
+		if (wait === undefined) throw error;
+		console.warn("[webdsh] host tree: " + error.message + "; trying again in " + wait / 1000 + " s");
+		await new Promise((resolve) => setTimeout(resolve, wait));
+	}
 }
 
 const cache = caches.open(CACHE).catch(() => undefined);
@@ -98,6 +116,8 @@ function chunk(manifest: TreeManifest, i: number): Promise<Uint8Array> {
 	if (!p) {
 		p = cached(manifest.chunks[i]!);
 		chunks.set(i, p);
+		// (one that failed is asked for again, at the next read that needs it)
+		p.catch(() => chunks.get(i) === p && chunks.delete(i));
 	}
 	return p;
 }

@@ -18,6 +18,8 @@ The Host's start set comes first in the tree, in chunks of its own (`dsh-tree.js
 
 The page serves the tree under `/dsh/`. From its start it gets the tree's index and its start set's chunks (from the Cache API, where it keeps them by their hashes, or downloaded), and adds the tree to the pod's host processes as soon as the pod is up and the index is in, before its data (`pod.hostExec.addTree` of a deferred tree): host processes see every file at `/opt/dsh` at once, the Host starts, and a read of a file whose chunk is not in yet waits for it. The other chunks load in the background, after the start set.
 
+A download that fails (the network, a server error, or a 404 just after a deploy, while the site's new files have not reached every edge yet) is tried again after 1, 2, 4, 8 and 16 seconds, within the minute WebPod gives a part of a deferred tree to load. A chunk that is still not there after that fails the Host's read of it with EIO. When it is a 404, the page asks to be reloaded, because a deploy has replaced the build. A chunk whose download failed is downloaded again at the next read that needs it.
+
 ## The page's boot
 
 `web/index.html` is the web frontend's `index.html` with two things ahead of its own head (`vite.config.ts`, `dshFrontend`), as the desktop app's web document has it:
