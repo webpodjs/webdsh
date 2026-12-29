@@ -98,3 +98,17 @@
 - id: workspace-controller
   config:
     documentsDirectory: /workspace
+
+# ── the Client's connection: a longer heartbeat ───────────────────────────
+#
+# The gateway pings each WebSocket every interval and drops a peer silent for
+# two. A desktop browser answers pings in its network stack; the page's
+# WebSocket to the pod answers them in JavaScript on the page's main thread,
+# through the pod's net Worker and the Host's own Worker. A stall of any of
+# them for more than about 4 s at the default 2 s (a long task, the Host busy
+# as the Client starts) dropped the connection, and the Client showed
+# Reconnecting. 10 s: a peer is dropped after 20 s of silence.
+
+- id: typert-gateway
+  config:
+    websocketHeartbeatIntervalMs: 10000
