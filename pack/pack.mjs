@@ -95,6 +95,9 @@ const PLACEHOLDERS = [
   "node_modules/node-addon-require-builtin-linux-x64-musl/prebuilt/linux-x64-musl-napi-v9.node",
   // (its flock: host processes are musl's, as process.report says)
   "node_modules/@deepseek-ai/node-addon-system-linux-x64/bin/musl/system.node",
+  // node-pty's (DSH's terminals, dsh-subprocess-local): a terminal of the pod's. Its loader looks for a release's
+  // prebuilds/<platform>-<arch>/pty.node, which WebPod's host exec takes as its binding.
+  "node_modules/node-pty/prebuilds/linux-x64/pty.node",
 ];
 // The Host launcher, beside node_modules (host/: its files at the tree's root).
 const HOST = join(root, "host");

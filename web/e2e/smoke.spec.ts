@@ -160,6 +160,25 @@ test("unclaimed page: a page the service worker does not take says so and reload
   await expect(page.getByRole("button", { name: "Choose workspace" })).toBeVisible();
 });
 
+test("terminal: a shell of the Session's in the right sidebar (node-pty)", async ({ page }) => {
+  await boot(page);
+  await chooseWorkspace(page, "/workspace");
+  // (a Session: its first message, whose turn fails without a key)
+  const composer = page.getByRole("textbox", { name: /Describe what you want to build/ });
+  await composer.click();
+  await composer.pressSequentially("hello");
+  await page.getByRole("button", { name: "Send message" }).click();
+  // DSH's terminals are node-pty's (dsh-subprocess-local), which WebPod's host exec takes by its addon's path: without
+  // a file there, "terminals are unavailable" and no terminal opens.
+  await page.getByRole("button", { name: "Open right sidebar" }).click();
+  await page.getByRole("button", { name: "New terminal" }).first().click();
+  const rows = page.locator(".xterm-rows").first();
+  await expect(rows).toContainText("/workspace", { timeout: 60_000 });
+  await page.locator(".xterm").first().click();
+  await page.keyboard.type("echo term-ok-$((40+2))\n");
+  await expect(rows).toContainText("term-ok-42");
+});
+
 test("conversation: file tools and open_preview (DEEPSEEK_API_KEY)", async ({ page }) => {
   const key = process.env.DEEPSEEK_API_KEY;
   test.skip(!key, "DEEPSEEK_API_KEY is not set");
