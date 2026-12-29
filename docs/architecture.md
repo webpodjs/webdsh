@@ -30,6 +30,14 @@ The page serves the tree under `/dsh/`. From its start it gets the tree's index 
 
 The Host (`host/webdsh-host.mjs`) boots a DSH profile (`webdsh` by default, whose manifest the page writes to `/root/.dsh/profiles/webdsh` the first time: [packages/bundle](../packages/bundle/README.md); `?profile=`) as the desktop app's Host process does, its web application listening on `127.0.0.1:7860` in the pod. Once it listens it writes `\x1eWEBDSH-READY {port, url, injections}` to its stdout: its launch URL and the webserver's index injections (the rows the served `index.html` would carry: the module loader's queue, the Host's plugin bundles, the theme). DSH 0.4 renders them for the Peer a request speaks for (the signed-in browser): there the line has `injectionsPath` instead, a route of the Host's that answers the signed-in page with its rows (JSON), which the page asks for once it has signed in.
 
+## Tools
+
+Host processes run WebPod's tool packages (wpm, `~/.webpod/bin`): WebPod's default tools of a pod without Linux (uutils coreutils, busybox's applets such as grep, sed and find, ripgrep, jq) and those the page names at boot (`src/tools.ts`, `TOOLS`): git (`@webpodjs/tool-git`) and curl (`@webpodjs/tool-curl`), each pinned by version and integrity. They are registered at boot with their launchers only, and each package is downloaded from npm the first time one of its commands runs.
+
+A command that DSH runs in its sandbox (`landlock-run`: read-only, or writable in the workspace only) cannot make that first download: it writes to `~/.webpod`, which the sandbox denies, and the command fails with EACCES. So 10 seconds after the Client's boot, the page installs every package that is still not downloaded (`pod.tools.list()`, then `pod.tools.install()` with the package's integrity), one at a time. A failed download (no network) is logged at debug level only and tried again when the browser is back online, or on the next load. A command run meanwhile downloads its own package, as before.
+
+git is WebAssembly that runs on the host, as in WebCode: a git command needs no Linux. WebPod's git package hands a few subcommands to the guest's git (`git submodule`, for example). With WebPod 0.8.0, such a command fails while Linux has not booted yet: the pod refuses it (`UNSUPPORTED`, exit 127) and does not ask for Linux. Once Linux is up (a command that host processes cannot run boots it), it runs there.
+
 ## Credentials
 
 The Host's API keys and sign-in records stay in the page (`packages/credentials-browser`): the app origin's IndexedDB, each value encrypted with AES-GCM under a non-extractable key. The webdsh profile replaces DSH's file-backed credentials provider with one that asks the page for each value over the Host process's IPC channel (`pod.spawn(..., { ipc: true })`; `src/host.ts` serves it from the vault, `src/credentials.ts`). Nothing is written to the pod's storage, where the model's shell commands could read it.
