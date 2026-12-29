@@ -5,9 +5,19 @@
 // written to a file or logged; with it set the tests keep no trace (playwright.config.ts), which would have it.
 import { expect, test, type Page } from "@playwright/test";
 
+/** Every console watch() of the test: attached to a test that failed, whole (as the tests keep no trace with a key). */
+let watched: string[][] = [];
+test.beforeEach(() => {
+  watched = [];
+});
+test.afterEach(async ({}, info) => {
+  if (info.status !== info.expectedStatus) await info.attach("console", { body: watched.map((l) => l.join("\n")).join("\n\n---\n\n"), contentType: "text/plain" });
+});
+
 /** The page's console, and waits for WebDSH's own lines ([webdsh] ...): a line that says the page failed fails them. */
 function watch(page: Page) {
   const lines: string[] = [];
+  watched.push(lines);
   const waits: { re: RegExp; resolve: (line: string) => void }[] = [];
   let fail!: (e: Error) => void;
   const failed = new Promise<never>((_, reject) => { fail = reject; });
@@ -90,6 +100,22 @@ test("boot: Host ready, Client mounted, connection up, without Linux", async ({ 
   // The Host's start needs no guest (an on-demand pod boots Linux for a command host processes cannot run).
   expect(log.count(/\[webdsh\] booting Linux/), log.lines.join("\n")).toBe(0);
   expect(await page.evaluate(async () => (await (globalThis as unknown as { __WEBDSH__: { pod: Promise<{ guestState: string }> } }).__WEBDSH__.pod).guestState)).toBe("none");
+});
+
+test("chunk retry: a Host tree chunk that fails once (a 404 just after a deploy) is downloaded again", async ({ page, context }) => {
+  // Every chunk's first request fails, as one of a deploy's new files can on an edge it has not reached yet.
+  const seen = new Set<string>();
+  await context.route(/\/dsh\/dsh-tree\.[0-9a-f]+\.gz$/, async (route) => {
+    const url = route.request().url();
+    if (seen.has(url)) return route.continue();
+    seen.add(url);
+    await route.fulfill({ status: 404, body: "" });
+  });
+  const { log } = await boot(page);
+  expect(seen.size).toBeGreaterThan(0);
+  expect(log.count(/^warning \[webdsh\] host tree: \S+: HTTP 404; trying again in 1 s$/)).toBeGreaterThan(0);
+  await expect(page.getByRole("button", { name: "New session" }).first()).toBeVisible();
+  await expect(page.locator(".webdsh-stale")).toHaveCount(0);
 });
 
 test("stored key: a key in the page's vault, as the former sign-in panel stored it, is used as it is", async ({ page, context }) => {

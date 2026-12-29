@@ -54,6 +54,7 @@ WEBDSH_URL=https://dsh-staging.webpod.top/ npm run e2e
 The `chromium` project runs Chromium itself (`channel: "chromium"`), not its headless shell, as desktop users have it: a deployment isolates the page with Document-Isolation-Policy on desktop Chromium.
 
 - **boot**: the pod boots, the Host listens, the Client boots on it, and its connection to the Host holds. The Client's first-run dialog asks for an API key and is closed with "Configure later". The Host's start needs no Linux (the guest stays `none`).
+- **chunk retry**: every Host tree chunk's first request fails with 404, as a deploy's new files can on an edge they have not reached yet. The page downloads each chunk again (`[webdsh] host tree: ... trying again in 1 s`), and the Host starts.
 - **stored key**, against the dev server only: a key put into the page's vault as WebDSH's former sign-in panel stored it is there after a reload. The first-run dialog does not show, and Settings, Models shows the DeepSeek API's key as configured.
 - **hard reload**, Chromium only: a reload past the service worker (`Page.reload` with `ignoreCache`, as Shift+reload) boots the Client again. The page asks the active worker to claim it.
 - **unclaimed page**, Chromium only: the same with a worker that does not answer that request. The page says it could not start, and its Reload button boots it.
@@ -63,6 +64,8 @@ The `chromium` project runs Chromium itself (`channel: "chromium"`), not its hea
 - **two tabs**: a second tab of the pod, opened while the first one runs, says that WebDSH is already open in another tab and starts no Host. Once the first tab closes, it reloads and boots. Skipped where the browser has no OPFS (Playwright's WebKit), since each tab's pod is then its own. In Firefox, the part after the reload is left out.
 - **conversation**, only with `DEEPSEEK_API_KEY` set: stores the key with the Client's first-run dialog and picks `/workspace` as the workspace. It then asks the agent to write and read back a file, serve it on a port, and call `open_preview`. It checks that the file is in the pod's workspace and that the Browser tab shows the page. The key is read from the environment only. It is typed into the dialog, never written to a file or a log.
 - **open-in-webcode**, only on a WebPod that shares its pods (0.8.0, or a checkout linked as above): the Session header's "Open in WebCode" on the page's pod. *refused*: WebCode's attach page (stood in for) refuses the pod, and the action then offers a copy. *attached*, only with `WEBDSH_E2E_WEBCODE` set to a local WebCode's origin (its `web/` dev server, built with `VITE_WEBCODE_ATTACH_ORIGINS=http://127.0.0.1:8090`), which answers for `https://code.webpod.top`: WebCode's workbench shows the Session's folder, its terminal writes into the page's pod, and the page's writes show in its explorer. These tests serve the page with `Document-Isolation-Policy` instead of COOP, as deployed for Chromium, and run on the full Chromium build (`channel: "chromium"`).
+
+A test that fails has the page's console attached, every line whole (`console`).
 
 Against the dev server, the first run packs the Host tree (`node pack/pack.mjs`) if `dist/dsh-pack` is not there. Behind a TLS-inspecting egress gateway, set `PW_IGNORE_HTTPS_ERRORS=1`.
 
