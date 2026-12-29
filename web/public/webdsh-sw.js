@@ -5,6 +5,10 @@ const HOST_PATH = /^\/(?:api|plugins|connect|open-in-app|inspector)(?:\/|$)/;
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+// (a page that loaded past this worker, as a hard reload does, asks to be controlled: src/carrier.ts)
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "webdsh-claim") event.waitUntil(self.clients.claim());
+});
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
