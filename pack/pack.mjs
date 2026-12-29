@@ -70,6 +70,17 @@ const SKIP = [
   // LibreOffice (the desktop's document conversion; in WebAssembly up to DSH 0.2, native builds per platform since 0.4):
   // not in a web page's tab.
   /(^|\/)node_modules\/@deepseek-ai\/libreoffice-kit-[^/]+\//,
+  // LibreOffice Kit's JS too: without its native build it only says LibreOffice is not there, as office-kit does when
+  // the Kit is missing.
+  /(^|\/)node_modules\/@deepseek-ai\/libreoffice-kit\//,
+  // Computer use on Windows (its rows load on win32 only, and the webdsh bundle turns computer use off).
+  /(^|\/)node_modules\/@deepseek-ai\/dsh-cua-windows\//,
+  // The account settings and sign-in screens: the webdsh bundle turns their row off (API keys only).
+  /(^|\/)node_modules\/@deepseek-ai\/dsh-client-ui-settings-account\//,
+  // Experimental optional bundles WebDSH does not offer, which the plugin manager would: Live Share and the forges
+  // (GitHub, GitLab). They are left out of DeepSeek Harness's dependencies as well (DSH_MANIFEST).
+  /(^|\/)node_modules\/@deepseek-ai\/dsh-experimental-liveshare(-protocol)?\//,
+  /(^|\/)node_modules\/@deepseek-ai\/(dsh-experimental-(client-ui-)?forge(-bundle|-github|-session)?|dsh-forge-gitlab)\//,
   // Chrome DevTools' front end, for the inspector profile's.
   /(^|\/)node_modules\/@deepseek-ai\/dsh-experimental-inspector\/lib\/devtools\//,
   // TypeScript sources a package ships beside its build.
@@ -106,6 +117,22 @@ for (const name of readdirSync(HOST)) {
   byPath.set(name, [name, readFileSync(abs), 0o100644]);
 }
 for (const p of PLACEHOLDERS) byPath.set(p, [p, Buffer.alloc(0), 0o100644]);
+// DeepSeek Harness's own manifest without the dependencies left out: its plugin manager offers each optional bundle the
+// installation depends on, and would list one left out by its bare name, with nothing to switch on.
+const DSH_MANIFEST = "node_modules/@deepseek-ai/dsh/package.json";
+const dshManifest = JSON.parse(byPath.get(DSH_MANIFEST)[1].toString("utf8"));
+const leftOut = [];
+for (const field of ["dependencies", "optionalDependencies"]) {
+  for (const name of Object.keys(dshManifest[field] ?? {})) {
+    if (byPath.has("node_modules/" + name + "/package.json")) continue;
+    delete dshManifest[field][name];
+    leftOut.push(name);
+  }
+}
+if (leftOut.length) {
+  byPath.set(DSH_MANIFEST, [DSH_MANIFEST, Buffer.from(JSON.stringify(dshManifest, null, 2) + "\n"), 0o100644]);
+  console.log("pack.mjs: left out of DeepSeek Harness's dependencies: " + leftOut.join(", "));
+}
 // WebDSH's own DSH plugins (packages/*, built): each in node_modules under its name, with the files its package.json
 // lists (all but node_modules/ and src/ when it lists none). A plugin is a dependency of the profile that loads it.
 const PACKAGES = join(root, "packages");
