@@ -38,9 +38,13 @@ async function boot(page: Page, key?: string) {
   const times = { host: Number(/after (\d+) ms/.exec(await host)![1]), client: Number(/after (\d+) ms/.exec(await client)![1]) };
   test.info().annotations.push({ type: "boot", description: "Host listening after " + times.host + " ms, Client boot after " + times.client + " ms" });
   await dismissPreviewNotice(page);
-  // (shown while no model provider has a key: always, in a test's new browser context)
+  // (shown while no model provider has a key: always, in a test's new browser context; once the Models settings have
+  // loaded, which the preview notice can hold up. DSH skips it for the page's life when that load fails, or the key's
+  // status cannot be read: the page's errors then say why)
   const dialog = firstRunDialog(page);
-  await expect(dialog).toBeVisible({ timeout: 60_000 });
+  await expect(dialog).toBeVisible({ timeout: 120_000 }).catch((e) => {
+    throw new Error("no first-run dialog; the page's errors:\n" + log.lines.filter((l) => /^(error|pageerror) /.test(l)).join("\n"), { cause: e });
+  });
   if (key) {
     await dialog.getByLabel("API key", { exact: true }).fill(key);
     await dialog.getByRole("button", { name: "Save and continue", exact: true }).click();
@@ -133,6 +137,27 @@ test("hard reload: a page loaded past the service worker still boots", async ({ 
   await client;
   await expect(page.getByRole("button", { name: "Choose workspace" })).toBeVisible();
   expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+});
+
+test("unclaimed page: a page the service worker does not take says so and reloads", async ({ page, context, browserName }) => {
+  test.skip(browserName !== "chromium", "Chromium's DevTools protocol");
+  // A service worker that does not answer the page's request to claim it (as one of a build before that request).
+  await context.route((url) => url.pathname.endsWith("/webdsh-sw.js"), async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/self\.addEventListener\("message"/, "void (\"message\"");
+    await route.fulfill({ response, body });
+  });
+  await boot(page);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Page.reload", { ignoreCache: true });
+  const alert = page.locator(".webdsh-stale");
+  await expect(alert).toContainText("WebDSH could not start", { timeout: 60_000 });
+  // Reload: a page the active worker controls.
+  const log = watch(page);
+  const client = log.until(/^\[webdsh\] Client boot after \d+ ms$/);
+  await alert.getByRole("button", { name: "Reload" }).click();
+  await client;
+  await expect(page.getByRole("button", { name: "Choose workspace" })).toBeVisible();
 });
 
 test("conversation: file tools and open_preview (DEEPSEEK_API_KEY)", async ({ page }) => {
