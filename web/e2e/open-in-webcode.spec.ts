@@ -39,6 +39,10 @@ async function sessionAction(page: Page) {
   await page.locator(".webdsh-signin").getByRole("button", { name: "Later", exact: true }).click();
   await page.addLocatorHandler(page.getByRole("dialog").getByRole("button", { name: "Continue", exact: true }), (b) => b.click());
   await page.addLocatorHandler(page.getByRole("button", { name: "Configure later", exact: true }), (b) => b.click());
+  // The Client with its plugins: a cold start (the Host tree downloaded, as in each test's new browser context) can
+  // take longer than an action's timeout, so waited for up to most of the test's, as smoke.spec.ts's boot does.
+  const choose = page.getByRole("button", { name: "Choose workspace" });
+  await expect(choose).toBeVisible({ timeout: 150_000 });
   const shares = await page.evaluate(async () => {
     const pod = await (globalThis as unknown as { __WEBDSH__: { pod: Promise<any> } }).__WEBDSH__.pod;
     await pod.fs.mkdir("/workspace/demo", { recursive: true });
@@ -46,7 +50,7 @@ async function sessionAction(page: Page) {
     return typeof pod.share === "function";
   });
   test.skip(!shares, "the page's WebPod does not share its pods (WebPod 0.8.0)");
-  await page.getByRole("button", { name: "Choose workspace" }).click();
+  await choose.click();
   // (DSH 0.4's "Select folder"; 0.2's "Select Workspace Directory")
   const dialog = page.getByRole("dialog", { name: /^(?:Select folder|Select Workspace Directory)$/ });
   await expect(dialog).toBeVisible();
