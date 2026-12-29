@@ -64,7 +64,7 @@ export type ResponseMessage =
   | { [CHANNEL]: typeof PROTOCOL_VERSION; type: 'response'; id: number; ok: true; result: unknown }
   | { [CHANNEL]: typeof PROTOCOL_VERSION; type: 'response'; id: number; ok: false; error: string }
 
-/** Page to Host: a stored value changed outside this Host (another tab, the page's own sign-in). */
+/** Page to Host: a stored value changed outside this Host (another tab's Host). */
 export interface ChangeMessage {
   [CHANNEL]: typeof PROTOCOL_VERSION
   type: 'changed'

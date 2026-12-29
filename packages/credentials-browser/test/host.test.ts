@@ -66,10 +66,10 @@ describe('BrowserCredentialProvider', () => {
     const { credentials, vault, stop, ctx } = await setup()
     const updated: string[] = []
     ctx.on('credentials/reference-updated', name => { updated.push(name) })
-    await vault.set('DEEPSEEK_API_KEY', 'sk-from-the-sign-in-panel')
+    await vault.set('DEEPSEEK_API_KEY', 'sk-from-another-tab')
     await new Promise(resolve => setTimeout(resolve, 10))
     expect(updated).toEqual(['DEEPSEEK_API_KEY'])
-    expect((await credentials.resolve(credentialRef('DEEPSEEK_API_KEY')))?.value).toBe('sk-from-the-sign-in-panel')
+    expect((await credentials.resolve(credentialRef('DEEPSEEK_API_KEY')))?.value).toBe('sk-from-another-tab')
     stop()
   })
 

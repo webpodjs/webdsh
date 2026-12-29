@@ -21,8 +21,8 @@ export function hasDocumentIsolation(headers) {
 /**
  * The page's Content Security Policy: its scripts and styles are its own (the web frontend's, the Host's plugin
  * bundles through the carrier) and the inline ones the Host's index injections add, and the web frontend compiles
- * code (eval: 'unsafe-eval'); its requests are its own and the sign-in panel's check of an API key
- * (api.deepseek.com/models: packages/credentials-browser); its frames are the execution
+ * code (eval: 'unsafe-eval'); its requests are its own (the Host's go through the pod, in its execution origin); its
+ * frames are the execution
  * origins (`origins`: EXEC_ORIGINS) and the previews; no site frames it.
  */
 export function pageCsp(origins) {
@@ -32,7 +32,7 @@ export function pageCsp(origins) {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    "connect-src 'self' https://api.deepseek.com",
+    "connect-src 'self'",
     "worker-src 'self' blob:",
     `frame-src ${[...origins, "https://*.webpodsandbox.top"].join(" ")}`,
     "object-src 'none'",

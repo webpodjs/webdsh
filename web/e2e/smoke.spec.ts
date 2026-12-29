@@ -1,7 +1,7 @@
 // WebDSH's smoke test: the page boots the pod, starts the Host in it and the Client on it, and the Client's connection
 // to the Host holds; with DEEPSEEK_API_KEY set, one conversation that uses the file tools and open_preview.
 //
-// The key is read from the environment only: it is typed into the page's sign-in panel (a password field), never
+// The key is read from the environment only: it is typed into the Client's first-run dialog (a password field), never
 // written to a file or logged; with it set the tests keep no trace (playwright.config.ts), which would have it.
 import { expect, test, type Page } from "@playwright/test";
 
@@ -27,36 +27,41 @@ function watch(page: Page) {
 }
 
 /**
- * Loads the page, answers its sign-in panel (the DeepSeek API key: stored with key, else "Later"), waits for the Host
- * and the Client, and dismisses what the Client shows a new user first.
+ * Loads the page, waits for the Host and the Client, and dismisses what the Client shows a new user first: its preview
+ * notice, and its first-run dialog, which asks for the DeepSeek API key (stored with key, else "Configure later").
  */
 async function boot(page: Page, key?: string) {
   const log = watch(page);
   const host = log.until(/^\[webdsh\] host: \S+ listening on \d+ after \d+ ms$/);
   const client = log.until(/^\[webdsh\] Client boot after \d+ ms$/);
   await page.goto("./");
-  // (shown at the page's start while the vault has no key: always, in a test's new browser context)
-  const panel = page.locator(".webdsh-signin");
-  await expect(panel).toBeVisible();
-  if (key) {
-    await panel.getByLabel("DeepSeek API key", { exact: true }).fill(key);
-    await panel.getByRole("button", { name: "Save", exact: true }).click();
-    // (it checks the key against api.deepseek.com first; what it says when that fails)
-    const error = panel.getByRole("alert");
-    const said = await Promise.race([
-      panel.waitFor({ state: "detached", timeout: 60_000 }).then(() => ""),
-      error.waitFor({ timeout: 60_000 }).then(() => error.innerText(), () => new Promise<string>(() => {})),
-    ]);
-    if (said) throw new Error("the sign-in panel: " + said);
-  } else {
-    await panel.getByRole("button", { name: "Later", exact: true }).click();
-    await expect(panel).toHaveCount(0);
-  }
   const times = { host: Number(/after (\d+) ms/.exec(await host)![1]), client: Number(/after (\d+) ms/.exec(await client)![1]) };
   test.info().annotations.push({ type: "boot", description: "Host listening after " + times.host + " ms, Client boot after " + times.client + " ms" });
-  // DeepSeek Harness's preview notice, the first time: shown a while after the boot, over whatever is there then; its
-  // Continue can be disabled a while (DSH 0.4): clicked once it is enabled. Only that dialog's (another dialog's
-  // Continue, disabled until it is filled in, would hold every action up).
+  await dismissPreviewNotice(page);
+  // (shown while no model provider has a key: always, in a test's new browser context)
+  const dialog = firstRunDialog(page);
+  await expect(dialog).toBeVisible({ timeout: 60_000 });
+  if (key) {
+    await dialog.getByLabel("API key", { exact: true }).fill(key);
+    await dialog.getByRole("button", { name: "Save and continue", exact: true }).click();
+  } else {
+    await dialog.getByRole("button", { name: "Configure later", exact: true }).click();
+  }
+  await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+  return { log, times };
+}
+
+/** DeepSeek Harness's first-run dialog, which asks for the DeepSeek API key (its Models page's onboarding). */
+function firstRunDialog(page: Page) {
+  return page.getByRole("dialog", { name: "Add an API key to get started" });
+}
+
+/**
+ * DeepSeek Harness's preview notice, the first time: shown a while after the boot, over whatever is there then; its
+ * Continue can be disabled a while (DSH 0.4): clicked once it is enabled. Only that dialog's (another dialog's
+ * Continue, disabled until it is filled in, would hold every action up).
+ */
+async function dismissPreviewNotice(page: Page) {
   const notice = page.getByRole("dialog", { name: "Preview Notice" }).getByRole("button", { name: "Continue", exact: true });
   // After the handler, an action waits for the dialog to go: a click that did not close it (made as it opened, or one
   // that leads to another Continue) held that action up to its timeout. Clicked again until the dialog is gone.
@@ -67,7 +72,6 @@ async function boot(page: Page, key?: string) {
       await expect(b).toBeHidden({ timeout: 3_000 });
     }).toPass({ timeout: 30_000 });
   });
-  return { log, times };
 }
 
 test("boot: Host ready, Client mounted, connection up, without Linux", async ({ page }) => {
@@ -82,6 +86,40 @@ test("boot: Host ready, Client mounted, connection up, without Linux", async ({ 
   // The Host's start needs no guest (an on-demand pod boots Linux for a command host processes cannot run).
   expect(log.count(/\[webdsh\] booting Linux/), log.lines.join("\n")).toBe(0);
   expect(await page.evaluate(async () => (await (globalThis as unknown as { __WEBDSH__: { pod: Promise<{ guestState: string }> } }).__WEBDSH__.pod).guestState)).toBe("none");
+});
+
+test("stored key: a key in the page's vault, as the former sign-in panel stored it, is used as it is", async ({ page, context, browserName }) => {
+  // (the page's own module, as the dev server serves it: a deployment's is bundled)
+  test.skip(!!process.env.WEBDSH_URL, "against the dev server only");
+  // (Playwright's Firefox stops a second page of the same context at "Loading plugins…", without this change too)
+  test.skip(browserName === "firefox", "a second visit in Firefox's browser context");
+  await boot(page);
+  // What WebDSH's sign-in panel did with a key, before the Client's own dialog asked for it: DEEPSEEK_API_KEY in the
+  // vault. (A key of the right form only: nothing here sends it.)
+  await page.evaluate(async () => {
+    const credentials = "/src/credentials.ts";
+    const { vault } = await import(credentials);
+    await (await vault).set("DEEPSEEK_API_KEY", "sk-webdsh-e2e-stored-0000");
+  });
+  // The next visit: the page again, in the same browser profile, once this one is closed.
+  await page.close();
+  const next = await context.newPage();
+  const log = watch(next);
+  const client = log.until(/^\[webdsh\] Client boot after \d+ ms$/);
+  await next.goto("./");
+  await client;
+  await dismissPreviewNotice(next);
+  await expect(next.getByRole("button", { name: "New session" }).first()).toBeVisible();
+  // Settings, Models. (A click on Settings while the Client still loads its plugins can open nothing, and the preview
+  // notice, once it shows, closes what was open: again until the page is there.)
+  const settings = next.getByRole("dialog", { name: "Settings" });
+  const configured = settings.getByRole("img", { name: "API key configured" });
+  await expect(async () => {
+    if (!(await settings.isVisible())) await next.getByRole("button", { name: "Settings", exact: true }).click({ timeout: 2000 });
+    await settings.getByRole("button", { name: "Models", exact: true }).click({ timeout: 3000 });
+    await expect(configured).toBeVisible({ timeout: 5000 });
+  }).toPass({ timeout: 90_000 });
+  await expect(firstRunDialog(next)).toHaveCount(0);
 });
 
 test("conversation: file tools and open_preview (DEEPSEEK_API_KEY)", async ({ page }) => {

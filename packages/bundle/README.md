@@ -10,7 +10,7 @@ The DeepSeek Harness bundle that adapts the `web` profile to a Host running insi
 |---|---|---|
 | `credentials` | disabled; `credentials-browser` inserted | Keys and records live in the page's encrypted vault, not in `$DSH_HOME/.credentials.yaml`, which the model's shell commands could read ([credentials-browser](../credentials-browser/README.md)) |
 | `open-in-app`, `ui-open-in-app` | disabled | They open files in applications of the Host's operating system; a pod has none the user can see |
-| `deepseek-account`, `llm-deepseek-account`, `ui-settings-account`, `ui-account-notifications` | disabled | Signing in with a DeepSeek account needs the system browser and a callback to the Host. WebDSH uses an API key only: the page's sign-in panel or the Client's Models page. Without these rows the Client has no account settings or account menu, and its first-run dialog asks for an API key only |
+| `deepseek-account`, `llm-deepseek-account`, `ui-settings-account`, `ui-account-notifications` | disabled | Signing in with a DeepSeek account needs the system browser and a callback to the Host. WebDSH uses an API key only: the Client's first-run dialog or its Models page. Without these rows the Client has no account settings or account menu, and its first-run dialog asks for an API key only |
 | `cua-runtime`, `ui-cua` | disabled | Computer use drives the user's desktop (screenshots, mouse, keyboard); a pod has none. `cua-runtime` is the group of its providers and MCP server, `ui-cua` its Client half |
 | `webdsh-preview`, `webdsh-open-in-webcode` | inserted | WebDSH's previews and "Open in WebCode" ([preview](../preview), [open-in-webcode](../open-in-webcode)) |
 

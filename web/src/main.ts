@@ -7,7 +7,6 @@ import { applyIndexInjections } from "@deepseek-ai/dsh-client-web/injections";
 import type { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
 import { installCarrier, podWebSocketFactory, signIn } from "./carrier";
-import { askForApiKey, vault } from "./credentials";
 import { DEFAULT_PROFILE, HOST_ORIGIN, hostInjections, startHost } from "./host";
 import { addHostTree } from "./hostTree";
 import { defaultPodId } from "./podId";
@@ -44,9 +43,6 @@ pod.then((p) => {
  * What the page's own code shares with WebDSH's Client plugins: the pod (docs/architecture.md, "The page's globals").
  */
 (globalThis as { __WEBDSH__?: unknown }).__WEBDSH__ = { pod };
-
-// The DeepSeek API key, asked for while the pod boots when none is stored (it needs no Host).
-vault.then(askForApiKey).catch((e) => console.error("[webdsh] sign-in:", e));
 
 const host = (async () => {
 	const p = await pod;
