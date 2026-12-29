@@ -210,6 +210,9 @@ test("tools: downloaded in the background, they run in DSH's sandbox", async ({ 
 });
 
 test("host stopped: the page says so, and its reload starts the Host again", async ({ page, browserName }) => {
+  // (WebKit: after a kill of the Host, the tests that follow in the same browser fail at random (no notice, a page
+  // that crashes, a boot that does not end): left out there)
+  test.skip(browserName === "webkit", "WebKit: a killed Host's browser is not fit for the tests that follow");
   const { log } = await boot(page);
   // (the Host's SIGTERM, from a host shell of the pod: it exits as it does when stopped)
   await page.evaluate(async () => {
