@@ -17,8 +17,8 @@
     "@deepseek-ai/dsh-web-frontend": "0.4.0-rc.1",
     "@playwright/test": "1.57",
     "@types/node": "^24.19.4",
-    "@webpodjs/sdk": "0.8.0",
-    "@webpodjs/vite-plugin": "0.8.0",
+    "@webpodjs/sdk": "0.8.1",
+    "@webpodjs/vite-plugin": "0.8.1",
     "typescript": "^5.9.3",
     "vite": "^8.4.2"
   }

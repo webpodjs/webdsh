@@ -1,16 +1,10 @@
 // The pod's tools, downloaded in the background: WebPod's default tools of a host-only pod (coreutils, busybox's
 // applets, ripgrep, jq) and WebDSH's own (git, curl, TOOLS), registered with their launchers once the pod is up (not
 // with the boot's `tools`, whose failure, in a tab that does not run the pod's host processes, would fail the boot), each
-// downloaded on its first run. A command DSH runs in its sandbox (landlock-run, read-only but for its workspace) cannot
-// download its package: the download writes to ~/.webpod, which the sandbox denies, and the command fails with EACCES.
-// So once the Client is connected to the Host, the Host tree is in and the page is idle, the page installs every package
-// that is still lazy, one at a time.
+// downloaded on its first run, a command in DSH's sandbox (landlock-run) too (WebPod downloads it on the pod's account).
+// So that a command does not wait for its download, and works offline later, the page installs every package that is
+// still lazy once the Client is connected to the Host, the Host tree is in and the page is idle, one at a time.
 // A failure is left for the next try (the network back, the next load): a command run meanwhile downloads its own.
-//
-// Then git and curl run once (--version), outside the sandbox: wpm checks a package's files the first time one of its
-// commands runs after a boot and marks it checked in /tmp. Where the pod has no shared tool store (WebKit without
-// OPFS), a WebAssembly program with threads or sockets (git's and curl's wasix-lite) starts only once that mark is
-// there, and in the read-only sandbox, which cannot write it, its first run failed (exit 126).
 import type { Pod, ToolLock } from "@webpodjs/sdk";
 
 /** WebDSH's tools besides WebPod's defaults, pinned: git (WebAssembly, on the host) and curl. */
@@ -58,10 +52,6 @@ async function installLazy(pod: Pod): Promise<void> {
 		} catch (e) {
 			debug(t.name + "@" + t.version + ":", (e as Error).message);
 		}
-	}
-	for (const t of TOOLS) {
-		const r = await pod.exec(t.commands[0], ["--version"]).catch((e: Error) => ({ code: -1, stderr: e.message }));
-		if (r.code !== 0) debug(t.commands[0] + " --version:", r.code, r.stderr.trim());
 	}
 	debug("done after " + Math.round(performance.now() - start) + " ms");
 }
