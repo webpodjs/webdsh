@@ -18,7 +18,7 @@ The DeepSeek Harness bundle that adapts the `web` profile to a Host running insi
 
 Rate-limit retries need no change: the DeepSeek API sends no `Access-Control-Expose-Headers`, so a browser cannot read `Retry-After`, and the DeepSeek route then falls back to its own `retryPolicy` (bounded exponential backoff with jitter; `llm-deepseek` settings `retryPolicy.backoff` changes it).
 
-Row ids are those of the pinned DeepSeek Harness release. A patch naming a missing id only warns, so compare this file with `dsh --profile webdsh --dump-config` after an upgrade. Reviewed for 0.4.0-rc.1: the computer-use rows are off (above); `workspace-dependencies` is off outside the desktop profile already; `deepseek-chat-import` stays, as its import of an uploaded `deepseek_data` ZIP needs no account.
+Row ids are those of the pinned DeepSeek Harness release. A patch naming a missing id only warns, so compare this file with `dsh --profile webdsh --dump-config` after an upgrade. Reviewed for 0.4.0-rc.2: the computer-use rows are off (above); `workspace-dependencies` is off outside the desktop profile already; `deepseek-chat-import` stays, as its import of an uploaded `deepseek_data` ZIP needs no account.
 
 ## Boot smoke test
 
