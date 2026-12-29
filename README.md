@@ -55,6 +55,7 @@ The `chromium` project runs Chromium itself (`channel: "chromium"`), not its hea
 
 - **boot**: the pod boots, the Host listens, the Client boots on it, and its connection to the Host holds. The Client's first-run dialog asks for an API key and is closed with "Configure later". The Host's start needs no Linux (the guest stays `none`).
 - **chunk retry**: every Host tree chunk's first request fails with 404, as a deploy's new files can on an edge they have not reached yet. The page downloads each chunk again (`[webdsh] host tree: ... trying again in 1 s`), and the Host starts.
+- **default workspace**: the first start makes the default workspace, `/workspace/deepseek-harness/default-workspace` (the bundle's `documentsDirectory`), and the Client does not say that it could not create it.
 - **stored key**, against the dev server only: a key put into the page's vault as WebDSH's former sign-in panel stored it is there after a reload. The first-run dialog does not show, and Settings, Models shows the DeepSeek API's key as configured.
 - **hard reload**, Chromium only: a reload past the service worker (`Page.reload` with `ignoreCache`, as Shift+reload) boots the Client again. The page asks the active worker to claim it.
 - **unclaimed page**, Chromium only: the same with a worker that does not answer that request. The page says it could not start, and its Reload button boots it.

@@ -85,3 +85,16 @@
 
 - id: ui-cua
   disabled: true
+
+# ── the first start's workspace ───────────────────────────────────────────
+#
+# With no workspace yet, the Client asks the Host for the default one, at
+# <Documents>/deepseek-harness/default-workspace. On Linux the Host finds
+# <Documents> with xdg-user-dir, which in a pod answers $HOME, refused as no
+# Documents directory, and the Client then said it could not create the
+# default workspace. The pod's workspace (persistent, where the file tools,
+# previews and Open in WebCode work) stands for it.
+
+- id: workspace-controller
+  config:
+    documentsDirectory: /workspace
