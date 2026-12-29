@@ -41,4 +41,32 @@ describe.skipIf(!existsSync(bundle))('Client bundle', () => {
     expect(render('/workspace/app')).toContain('open')
     expect(render(undefined)).toBe('')
   })
+
+  it('opens WebCode on the page\'s pod where it can be shared and WebCode\'s tab reaches the page; a copy otherwise', async () => {
+    const mount = async (pod: unknown): Promise<(over: Record<string, unknown>) => string> => {
+      ;(globalThis as { __WEBDSH__?: unknown }).__WEBDSH__ = { pod: Promise.resolve(pod) }
+      const plugin = load()
+      let slot: { spec: any; component: any } | undefined
+      plugin.apply({
+        effect: (f: () => unknown) => { f() },
+        locale: { register: () => () => {} },
+        slots: { inject: (_name: string, f: () => unknown) => f(), register: (spec: unknown, component: unknown) => { slot = { spec, component }; return () => {} } },
+      })
+      await new Promise(resolve => setTimeout(resolve, 0))
+      return over => renderToStaticMarkup(createElement(slot!.component, {
+        ...slot!.spec.inject(), sessionId: 's1', t: (k: string) => k, ...over,
+        useSessions: (select: (state: unknown) => unknown) => select({ byId: { s1: { cwd: '/workspace/app' } } }),
+      }))
+    }
+    try {
+      const fs = { readdir: async () => [], lstat: async () => ({ type: 'file', size: 0 }), readFile: async () => new Uint8Array() }
+      const shared = await mount({ fs, share: () => ({ port: new MessageChannel().port1, revoke: () => {} }) })
+      expect(shared({ canHandOffFiles: true })).toContain('>shared<')
+      expect(shared({ canHandOffFiles: false })).toContain('>open<')
+      const unshared = await mount({ fs })
+      expect(unshared({ canHandOffFiles: true })).toContain('>open<')
+    } finally {
+      delete (globalThis as { __WEBDSH__?: unknown }).__WEBDSH__
+    }
+  })
 })

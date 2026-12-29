@@ -1,20 +1,22 @@
 # @webdsh/dsh-open-in-webcode
 
-"Open a copy in WebCode" in the Session header: opens the Session's folder in [WebCode](https://github.com/webpodjs/webcode) at `https://code.webpod.top`, as a copy. Changes made in WebCode do not come back to the Session.
+"Open in WebCode" in the Session header: opens the Session's folder in [WebCode](https://github.com/webpodjs/webcode) at `https://code.webpod.top`, on the page's own pod where it can, as a copy otherwise.
 
-- **Chromium**: the folder is copied from the pod's files and handed to WebCode's handoff page (`@webpodjs/webcode-sdk` `open({ files })`), which asks the user before it imports them into a new folder of their own pod.
-- **Other browsers** cannot hand files to a tab of WebCode (its isolation cuts the tab off from its opener), so the action clones the folder's `origin` remote there (`?repo=`); a folder without one cannot be opened.
+- **On the page's pod** (Chromium, with WebPod 0.8.0 in the page): WebCode opens in a tab of its own and attaches to a share of the page's pod (`@webpodjs/webcode-sdk` `openOnPod({ folder }, pod)`, WebPod's `pod.share()`). It works on the same files as the Session, so changes on either side show on the other. WebCode starts its own server and terminals in the pod, and they end when the tab or the page goes. WebCode takes pods only from the origins its deployment lists (`https://dsh.webpod.top` by default). If it cannot attach (an older WebCode, another origin, no answer), the action says why and opens a copy at the next click.
+- **A copy, in Chromium** (a WebPod that cannot share its pod, or after a failed attach): the folder is copied from the pod's files and handed to WebCode's handoff page (`@webpodjs/webcode-sdk` `open({ files })`), which asks the user before it imports them into a new folder of their own pod.
+- **Other browsers** cannot hand files or the pod to a tab of WebCode (the page's isolation, `Cross-Origin-Opener-Policy: same-origin`, cuts it off from the tabs it opens), so the action clones the folder's `origin` remote there (`?repo=`); a folder without one cannot be opened.
 
-The page must not send `Cross-Origin-Opener-Policy: same-origin`, or the handoff page cannot reach it.
+The page must not send `Cross-Origin-Opener-Policy: same-origin`, or neither WebCode's attach page nor its handoff page can reach it.
 
 The package is a DSH bundle: its `cordis.patch.yml` inserts the row `webdsh-open-in-webcode` (`@webdsh/dsh-open-in-webcode`), so a profile lists the package in its `bundles`; where the package is not installed, DSH skips the bundle and reports it rather than failing to start.
 
 ## Limits
 
+- On the pod, WebCode can use the pod's files, processes, network and host processes (the share's `WEBCODE_ALLOW`), as the Session's agent can. It does not sign in to anything there.
 - A copy leaves out `node_modules`, `.git`, symbolic links and files over 5 MB, and stops at 2000 files or 50 MB (`src/client/collect.ts`).
 - Browsers open a tab only shortly after a click: a copy that takes more than 4 s waits for a second click on the same button.
 
-The plugin reaches the pod through the page's `globalThis.__WEBDSH__.pod` (`src/client/page-pod.ts`). Its Host half does nothing.
+The plugin reaches the pod, its files and its `share`, through the page's `globalThis.__WEBDSH__.pod` (`src/client/page-pod.ts`). Its Host half does nothing.
 
 ## Build and test
 

@@ -37,7 +37,7 @@
     - id: webdsh-preview
       name: '@webdsh/dsh-preview'
 
-# "Open in WebCode": a copy of the session's folder in WebCode.
+# "Open in WebCode": the session's folder in WebCode, on the page's pod or as a copy.
 - insert:
     - id: webdsh-open-in-webcode
       name: '@webdsh/dsh-open-in-webcode'
