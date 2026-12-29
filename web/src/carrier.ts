@@ -73,7 +73,7 @@ const SW_URL = new URL("webdsh-sw.js", document.baseURI).href;
 
 /**
  * Registers the service worker and answers the requests it hands over, once the pod's Host is up (`host`); resolves
- * once it controls the page (its first load included: it claims the page when it activates).
+ * once it controls the page (its first load included: it claims the page when it activates, or when asked).
  */
 export async function installCarrier(host: Promise<{ pod: Pod; origin: string }>): Promise<void> {
 	if (!("serviceWorker" in navigator)) throw new Error("this browser has no service workers (a private window of Firefox?): WebDSH needs them");
@@ -83,7 +83,12 @@ export async function installCarrier(host: Promise<{ pod: Pod; origin: string }>
 		const port = event.ports[0];
 		host.then(({ pod, origin }) => answer(pod, origin, m, port), (e) => port.postMessage({ t: "error", message: "the Host did not start: " + ((e as Error)?.message ?? String(e)) } satisfies Reply));
 	});
+	const controlled = new Promise<void>((resolve) => navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), { once: true }));
 	navigator.serviceWorker.startMessages();
 	await navigator.serviceWorker.register(SW_URL, { scope: "./" });
-	if (!navigator.serviceWorker.controller) await new Promise<void>((resolve) => navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), { once: true }));
+	if (navigator.serviceWorker.controller) return;
+	// A page loaded past the service worker while it is active already (a hard reload; in Firefox, at times, a new tab):
+	// no activation claims it, so it would wait for ever. The worker claims it when asked.
+	(await navigator.serviceWorker.ready).active?.postMessage({ type: "webdsh-claim" });
+	await controlled;
 }

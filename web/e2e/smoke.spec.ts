@@ -88,11 +88,9 @@ test("boot: Host ready, Client mounted, connection up, without Linux", async ({ 
   expect(await page.evaluate(async () => (await (globalThis as unknown as { __WEBDSH__: { pod: Promise<{ guestState: string }> } }).__WEBDSH__.pod).guestState)).toBe("none");
 });
 
-test("stored key: a key in the page's vault, as the former sign-in panel stored it, is used as it is", async ({ page, context, browserName }) => {
+test("stored key: a key in the page's vault, as the former sign-in panel stored it, is used as it is", async ({ page, context }) => {
   // (the page's own module, as the dev server serves it: a deployment's is bundled)
   test.skip(!!process.env.WEBDSH_URL, "against the dev server only");
-  // (Playwright's Firefox stops a second page of the same context at "Loading plugins…", without this change too)
-  test.skip(browserName === "firefox", "a second visit in Firefox's browser context");
   await boot(page);
   // What WebDSH's sign-in panel did with a key, before the Client's own dialog asked for it: DEEPSEEK_API_KEY in the
   // vault. (A key of the right form only: nothing here sends it.)
@@ -120,6 +118,21 @@ test("stored key: a key in the page's vault, as the former sign-in panel stored 
     await expect(configured).toBeVisible({ timeout: 5000 });
   }).toPass({ timeout: 90_000 });
   await expect(firstRunDialog(next)).toHaveCount(0);
+});
+
+test("hard reload: a page loaded past the service worker still boots", async ({ page, context, browserName }) => {
+  // (a reload that bypasses the cache and the service worker, as Shift+reload: Chromium's DevTools protocol)
+  test.skip(browserName !== "chromium", "Chromium's DevTools protocol");
+  await boot(page);
+  const log = watch(page);
+  const client = log.until(/^\[webdsh\] Client boot after \d+ ms$/);
+  // The page then loads with no service worker controlling it, though one is active: until the page asked it to claim
+  // the page, the Client waited for ever at "Loading plugins…" (its requests to the Host go through it).
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Page.reload", { ignoreCache: true });
+  await client;
+  await expect(page.getByRole("button", { name: "Choose workspace" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
 });
 
 test("conversation: file tools and open_preview (DEEPSEEK_API_KEY)", async ({ page }) => {
