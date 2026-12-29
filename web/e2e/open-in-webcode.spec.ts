@@ -20,6 +20,18 @@ test.use({ channel: "chromium", launchOptions: { args: ["--disable-features=Loca
 // (the shared mode is Chromium's: elsewhere the action opens a copy)
 test.skip(({ browserName }) => browserName !== "chromium", "Chromium only");
 
+// The page's console, attached to a test that failed: what its start and the Host said (as the tests keep no trace
+// with a key set).
+let consoleLines: string[] = [];
+test.beforeEach(({ page }) => {
+  consoleLines = [];
+  page.on("console", (m) => consoleLines.push(m.type() + " " + m.text()));
+  page.on("pageerror", (e) => consoleLines.push("pageerror " + e.message));
+});
+test.afterEach(async ({}, info) => {
+  if (info.status !== info.expectedStatus) await info.attach("console", { body: consoleLines.join("\n"), contentType: "text/plain" });
+});
+
 /** The page as deployed for Chromium: Document-Isolation-Policy rather than COOP and COEP. */
 async function isolateByDocumentPolicy(page: Page) {
   await page.route((url) => url.pathname === "/" && url.port === "8090", async (route) => {

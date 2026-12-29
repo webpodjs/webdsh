@@ -209,6 +209,29 @@ test("tools: downloaded in the background, they run in DSH's sandbox", async ({ 
   expect(runs.curl, runs.curl.out).toMatchObject({ code: 0, out: expect.stringMatching(/^curl 8\.23\.0/m) });
 });
 
+test("host stopped: the page says so, and its reload starts the Host again", async ({ page, browserName }) => {
+  const { log } = await boot(page);
+  // (the Host's SIGTERM, from a host shell of the pod: it exits as it does when stopped)
+  await page.evaluate(async () => {
+    const pod = await (globalThis as unknown as { __WEBDSH__: { pod: Promise<any> } }).__WEBDSH__.pod;
+    const proc = pod.spawn("sh", ["-c", "for p in $(ps | grep webdsh-host | grep -v grep | awk '{print $1}'); do kill $p; done"]);
+    await proc.exit;
+  });
+  const alert = page.locator(".webdsh-stale");
+  await expect(alert).toContainText("WebDSH's Host stopped", { timeout: 30_000 });
+  expect(log.count(/^error \[webdsh\] the Host exited:/)).toBe(1);
+  // (Playwright's Firefox loses track of this page once it reloads itself, as with page.reload: the reload's part
+  // there is left out)
+  if (browserName === "firefox") return;
+  const next = watch(page);
+  const client = next.until(/^\[webdsh\] Client boot after \d+ ms$/);
+  await alert.getByRole("button", { name: "Reload" }).click();
+  await client;
+  // (the composer, under the first-run dialog again: still no key)
+  await expect(page.locator("[data-composer-input]")).toBeAttached();
+  await expect(alert).toHaveCount(0);
+});
+
 test("conversation: file tools and open_preview (DEEPSEEK_API_KEY)", async ({ page }) => {
   const key = process.env.DEEPSEEK_API_KEY;
   test.skip(!key, "DEEPSEEK_API_KEY is not set");
