@@ -5,6 +5,7 @@ import type { Pod } from "@webpodjs/sdk";
 import profileTemplate from "../../packages/bundle/profile.json";
 import { serveCredentials, vault } from "./credentials";
 import type { TreeManifest } from "./hostTree";
+import { showReloadPrompt } from "./stale";
 
 /** The Host's port in the pod (dsh.json). */
 export const HOST_PORT = __WEBDSH_DSH__.port;
@@ -94,5 +95,11 @@ export async function startHost(pod: Pod, manifest: TreeManifest, profile = DEFA
 	p.exit.then((e) => failed(new Error("the Host exited: " + JSON.stringify(e))), failed);
 	const r = await result;
 	log(manifest.version + " listening on " + r.port + " after " + Math.round(performance.now() - t0) + " ms");
+	// Once it listened, the Client's connection is to it: if it stops, the Client says "Reconnecting" for good. The page
+	// says so, and offers the reload that starts it again.
+	void p.exit.then((e) => {
+		console.error("[webdsh] the Host exited:", JSON.stringify(e));
+		showReloadPrompt("stopped");
+	}, () => {});
 	return r;
 }

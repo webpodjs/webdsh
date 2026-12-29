@@ -1,5 +1,6 @@
 // The pod's tools, downloaded in the background: WebPod's default tools of a host-only pod (coreutils, busybox's
-// applets, ripgrep, jq) and WebDSH's own (git, curl, TOOLS), registered with their launchers at boot and each
+// applets, ripgrep, jq) and WebDSH's own (git, curl, TOOLS), registered with their launchers once the pod is up (not
+// with the boot's `tools`, whose failure, in a tab that does not run the pod's host processes, would fail the boot), each
 // downloaded on its first run. A command DSH runs in its sandbox (landlock-run, read-only but for its workspace) cannot
 // download its package: the download writes to ~/.webpod, which the sandbox denies, and the command fails with EACCES.
 // So once the Client is up and the page is idle, the page installs every package that is still lazy, one at a time.
@@ -22,6 +23,13 @@ const IDLE_MS = 10_000;
 
 const debug = (...args: unknown[]) => console.debug("[webdsh] tools:", ...args);
 
+let registered: Promise<unknown> = Promise.resolve();
+
+/** Registers TOOLS' launchers in the pod (their packages downloaded later). */
+export function registerTools(pod: Pod): void {
+	registered = pod.tools.register(TOOLS).catch((e: Error) => debug("register:", e.message));
+}
+
 /** Installs the pod's lazy tool packages in the background, now (after IDLE_MS) and when the network comes back. */
 export function preinstallTools(pod: Pod): void {
 	let running: Promise<void> | null = null;
@@ -34,6 +42,7 @@ export function preinstallTools(pod: Pod): void {
 
 async function installLazy(pod: Pod): Promise<void> {
 	const start = performance.now();
+	await registered;
 	let lazy;
 	try {
 		lazy = (await pod.tools.list()).filter((t) => t.lazy);
