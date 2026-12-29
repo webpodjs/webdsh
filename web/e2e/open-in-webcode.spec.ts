@@ -64,6 +64,10 @@ async function sessionAction(page: Page) {
   await choose.click();
   // (DSH 0.4's "Select folder"; 0.2's "Select Workspace Directory")
   const dialog = page.getByRole("dialog", { name: /^(?:Select folder|Select Workspace Directory)$/ });
+  // With a workspace already (the default one), the button opens a menu of them: its "Add workspace…"
+  const add = page.getByRole("menuitem", { name: "Add workspace…" });
+  await expect(add.or(dialog)).toBeVisible();
+  if (await add.isVisible()) await add.click();
   await expect(dialog).toBeVisible();
   // Its listing first. The dialog can render again while the path is typed (as its listing renders, or once the
   // preview notice is gone), which leaves its text box; Edit path, the path and Enter again until the dialog's
