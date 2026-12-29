@@ -54,6 +54,7 @@ WEBDSH_URL=https://dsh-staging.webpod.top/ npm run e2e
 The `chromium` project runs Chromium itself (`channel: "chromium"`), not its headless shell, as desktop users have it: a deployment isolates the page with Document-Isolation-Policy on desktop Chromium.
 
 - **boot**: the pod boots, the Host listens, the Client boots on it, and its connection to the Host holds. The Client's first-run dialog asks for an API key and is closed with "Configure later". The Host's start needs no Linux (the guest stays `none`).
+- **stall**: the page's main thread is blocked for 7 s after the boot. The page says that it stalled (`[webdsh] the page's main thread stalled ... ms`), and the connection to the Host holds: the page's WebSocket answers the Host's pings on that thread, and the bundle's heartbeat (10 s) tolerates such a stall.
 - **chunk retry**: every Host tree chunk's first request fails with 404, as a deploy's new files can on an edge they have not reached yet. The page downloads each chunk again (`[webdsh] host tree: ... trying again in 1 s`), and the Host starts.
 - **default workspace**: the first start makes the default workspace, `/workspace/deepseek-harness/default-workspace` (the bundle's `documentsDirectory`), and the Client does not say that it could not create it.
 - **stored key**, against the dev server only: a key put into the page's vault as WebDSH's former sign-in panel stored it is there after a reload. The first-run dialog does not show, and Settings, Models shows the DeepSeek API's key as configured.

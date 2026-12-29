@@ -102,6 +102,17 @@ test("boot: Host ready, Client mounted, connection up, without Linux", async ({ 
   expect(await page.evaluate(async () => (await (globalThis as unknown as { __WEBDSH__: { pod: Promise<{ guestState: string }> } }).__WEBDSH__.pod).guestState)).toBe("none");
 });
 
+test("stall: a long task of the page's keeps the connection to the Host", async ({ page }) => {
+  const { log } = await boot(page);
+  // The page's WebSocket to the Host answers the Host's pings on the page's main thread: a stall of it longer than two
+  // heartbeats of the Host's gateway dropped the connection (2 s each by default, 10 s in WebDSH's bundle).
+  await page.evaluate(() => { const t = performance.now(); while (performance.now() - t < 7000); });
+  await page.waitForTimeout(12_000);
+  expect(log.count(/\[webdsh\] the page's main thread stalled \d+ ms/), log.lines.join("\n")).toBe(1);
+  expect(log.count(/\[connection\] connection lost/), log.lines.join("\n")).toBe(0);
+  await expect(page.getByText("Reconnecting")).toHaveCount(0);
+});
+
 test("chunk retry: a Host tree chunk that fails once (a 404 just after a deploy) is downloaded again", async ({ page, context }) => {
   // Every chunk's first request fails, as one of a deploy's new files can on an edge it has not reached yet.
   const seen = new Set<string>();

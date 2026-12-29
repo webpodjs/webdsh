@@ -105,6 +105,16 @@ boot().then(() => {
 	showReloadPrompt(isStaleBuild(e) ? "updated" : "failed");
 	gate.reject(e);
 });
+// A stall of the page's main thread (a long task) holds up what the page answers for the pod, its WebSocket's pongs to
+// the Host among them: said, for a connection to the Host that drops. (Not a hidden tab's timers, which browsers slow.)
+const STALL_TICK_MS = 500, STALL_MS = 2000;
+let tick = performance.now();
+setInterval(() => {
+	const now = performance.now(), late = now - tick - STALL_TICK_MS;
+	tick = now;
+	if (late > STALL_MS && document.visibilityState === "visible") log("the page's main thread stalled " + Math.round(late) + " ms");
+}, STALL_TICK_MS);
+addEventListener("visibilitychange", () => { tick = performance.now(); });
 // A chunk of the page's build that is gone (a deploy replaced it while this tab was open): the same.
 addEventListener("vite:preloadError", (e) => {
 	e.preventDefault();
