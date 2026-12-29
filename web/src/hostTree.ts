@@ -138,6 +138,10 @@ const index: Promise<IndexEntry[]> = (async () => {
 })();
 index.catch(() => {});
 
+const complete = Promise.withResolvers<void>();
+/** Every chunk of the tree is in the pod's host processes. */
+export const hostTreeComplete = complete.promise;
+
 /** Adds the tree to the pod's host processes, once the pod and the tree's index are there; its data comes after. */
 export async function addHostTree(pod: Pod): Promise<TreeManifest> {
 	const [manifest, entries] = await Promise.all([treeManifest, index]);
@@ -154,7 +158,10 @@ export async function addHostTree(pod: Pod): Promise<TreeManifest> {
 				throw e;
 			});
 			chunks.delete(i);
-			if (--left === 0) log("all " + manifest.chunks.length + " chunks after " + since() + " (" + downloaded + " downloaded)");
+			if (--left === 0) {
+				log("all " + manifest.chunks.length + " chunks after " + since() + " (" + downloaded + " downloaded)");
+				complete.resolve();
+			}
 			return bytes;
 		},
 	}, { roots: [prefix] });
