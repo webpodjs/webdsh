@@ -55,8 +55,9 @@
 # ── the DeepSeek account: API keys only ───────────────────────────────────
 #
 # Signing in with a DeepSeek account goes through the system browser and a
-# callback to the Host; neither exists in a pod. The page asks for an API key
-# instead (its sign-in panel), and the Client's Models page sets one too.
+# callback to the Host; neither exists in a pod. API keys only: the Client's
+# first-run dialog asks for one, and its Models page sets them (both into the
+# page's vault, through credentials-browser).
 
 # The account service, its model route and its Remote commands.
 - id: deepseek-account

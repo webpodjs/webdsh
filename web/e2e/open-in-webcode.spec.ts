@@ -36,7 +36,6 @@ async function isolateByDocumentPolicy(page: Page) {
 async function sessionAction(page: Page) {
   await isolateByDocumentPolicy(page);
   await page.goto("./");
-  await page.locator(".webdsh-signin").getByRole("button", { name: "Later", exact: true }).click();
   await page.addLocatorHandler(page.getByRole("dialog").getByRole("button", { name: "Continue", exact: true }), (b) => b.click());
   await page.addLocatorHandler(page.getByRole("button", { name: "Configure later", exact: true }), (b) => b.click());
   // The Client with its plugins: a cold start (the Host tree downloaded, as in each test's new browser context) can

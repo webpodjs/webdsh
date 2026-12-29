@@ -32,8 +32,8 @@ The page's own headers are the Worker's (`src/worker.js`): they depend on the br
 - **Content Security Policy** (the page's): scripts and styles of the site only, and inline ones (the Client's boot
   gate in `index.html`, and the Host's index injections, which the page applies as it boots); `'unsafe-eval'` (the web
   frontend compiles code) and `'wasm-unsafe-eval'`; requests to the site (`connect-src 'self'`: the Host is
-  reached through the pod, its HTTP through the service worker) and to `https://api.deepseek.com`, where the sign-in
-  panel checks an API key before it stores it (`/models`, packages/credentials-browser); frames of the execution origins (`EXEC_ORIGINS` in
+  reached through the pod, its HTTP through the service worker; the Host's own requests, to the model's API too, go
+  through the pod, in its execution origin); frames of the execution origins (`EXEC_ORIGINS` in
   `wrangler.toml`, the build's) and of the previews; no site frames the page (`frame-ancestors 'none'`). The zone's Web Analytics must not inject its beacon into the page's HTML (`static.cloudflareinsights.com`, refused by this policy; webpod.top's zone does it for `exec.webpod.top`'s frame today).
 - **Not stored**: the page has `Cache-Control: no-store`, so WebKit keeps it in no back-forward cache, frozen with its
   pod open.

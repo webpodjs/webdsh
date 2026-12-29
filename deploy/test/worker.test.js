@@ -44,7 +44,7 @@ test("the page: isolated by Document-Isolation-Policy in Chromium 137+ on deskto
       assert.equal(r.headers.get("Content-Type"), "text/html");
       assert.match(r.headers.get("Content-Security-Policy"), /frame-src https:\/\/webpodexec\.top https:\/\/exec\.webpod\.top https:\/\/\*\.webpodsandbox\.top;/);
       assert.match(r.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
-      assert.match(r.headers.get("Content-Security-Policy"), /connect-src 'self' https:\/\/api\.deepseek\.com;/);
+      assert.match(r.headers.get("Content-Security-Policy"), /connect-src 'self';/);
     }
   }
 });
