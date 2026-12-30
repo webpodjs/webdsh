@@ -116,6 +116,32 @@
     - id: webdsh-full-access
       name: '@webdsh/dsh-full-access'
 
+# ── web fetch: the DeepSeek Fetch API by default ──────────────────────────
+#
+# dsh-base makes Direct fetch (http) the default: the Host's own request to the
+# page. Here the Host's requests are the browser's fetch() from the pod, which
+# a site answers only with CORS headers, and most do not: the DeepSeek Fetch
+# API fetches the page on DeepSeek's side and answers with its Markdown, under
+# the DeepSeek API key the Client's first-run dialog stores (fetchBilling
+# auto). A provider the user picks on the Plugins page (Web search and fetch)
+# is in the profile's own patch, which comes after this one.
+
+- id: web
+  config:
+    fetchProvider: deepseek-fetch-api
+
+# ── bundles that cannot work in a pod: off the Plugins page ──────────────
+#
+# DeepSeek Harness's on-demand official bundles, the Codex and Claude Code
+# subagents, delegate to those programs on the Host's machine, with their own
+# sign-in there: a pod has neither. Its on-demand list is compiled into the
+# installation, so this row leaves them out of the plugin manager's listing
+# and refuses their installation.
+
+- insert:
+    - id: webdsh-hidden-plugins
+      name: '@webdsh/dsh-hidden-plugins'
+
 # ── rows that act on the user's own machine ───────────────────────────────
 
 # Opens files in applications installed on the Host's operating system; a

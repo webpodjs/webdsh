@@ -9,6 +9,7 @@ import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/c
 import type { Project } from '@webpodjs/webcode-sdk'
 import { copyFolder, originRepository, type CopyFs } from './collect.ts'
 import type {} from './locales.ts'
+import css from './OpenInWebCode.module.css'
 
 /** Where copies open. */
 export const WEBCODE_ORIGIN = 'https://code.webpod.top'
@@ -43,6 +44,18 @@ type State =
   | { readonly phase: 'ready'; readonly project: Project }
   | { readonly phase: 'done'; readonly skipped: number }
   | { readonly phase: 'failed'; readonly reason: string }
+
+/**
+ * WebCode's mark: an editor's brackets, `</>`, drawn as DSH's outline icons are (16 px, a one-pixel stroke in the
+ * text's colour).
+ */
+function WebCodeIcon(): ReactNode {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 4.5 1.5 8 5 11.5M11 4.5 14.5 8 11 11.5M9.25 3 6.75 13" />
+    </svg>
+  )
+}
 
 const folderName = (path: string): string => path.replace(/\/+$/u, '').split('/').pop() || 'workspace'
 
@@ -106,10 +119,12 @@ export function OpenInWebCode(props: OpenInWebCodeProps): ReactNode {
           : shares ? t('shared.hint')
             : shareFailed !== undefined && state.phase === 'idle' ? t('shared.failed', { reason: shareFailed })
               : t(canHandOffFiles ? 'open.hint' : 'open.repo')
+  // As the header's other actions: a ghost button (no fill, the foreground's colour; DSH's tokens), its icon, and its
+  // label beside it where the header has room (the title says it either way).
   return (
-    <Button variant="toolbar" size="sm" title={title} aria-label={title} disabled={state.phase === 'preparing'}
+    <Button variant="ghost" size="sm" icon={<WebCodeIcon />} title={title} aria-label={title} disabled={state.phase === 'preparing'}
       onClick={() => { run().catch(fail) }}>
-      {t(shares ? 'shared' : 'open')}
+      <span className={css.label}>{t(shares ? 'shared' : 'open')}</span>
     </Button>
   )
 }

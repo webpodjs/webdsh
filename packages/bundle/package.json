@@ -23,6 +23,7 @@
     "@webdsh/dsh-editor": "0.1.0",
     "@webdsh/dsh-full-access": "0.1.0",
     "@webdsh/dsh-github": "0.1.0",
+    "@webdsh/dsh-hidden-plugins": "0.1.0",
     "@webdsh/dsh-open-in-webcode": "0.1.0",
     "@webdsh/dsh-preview": "0.1.0",
     "@webdsh/dsh-transfer": "0.1.0",
