@@ -1,0 +1,3 @@
+- insert:
+    - id: webdsh-transfer
+      name: '@webdsh/dsh-transfer'
