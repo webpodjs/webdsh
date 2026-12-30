@@ -67,7 +67,7 @@ test("podOptions and WEBDSH_ALLOW", () => {
 	const o = podOptions({ origin: "https://dsh-staging.webpod.top/x" });
 	assert.equal(o.network.corsProxy, "https://dsh-staging.webpod.top/_proxy");
 	assert.deepEqual(o.network.routes.map((r) => r.host), ["github.com", "gitlab.com", "bitbucket.org"]);
-	assert.deepEqual({ hostExec: o.hostExec, waitFor: o.waitFor }, { hostExec: { node: true }, waitFor: "host" });
+	assert.deepEqual({ image: o.image, hostExec: o.hostExec, waitFor: o.waitFor }, { image: "node-fast", hostExec: { node: true }, waitFor: "host" });
 	// (Linux is the page's to give: a pod without an engine cannot be on-demand)
 	assert.equal("guest" in o, false);
 	assert.deepEqual(WEBDSH_ALLOW, { fs: true, spawn: true, net: true, hostExec: true, attachGuest: true });
