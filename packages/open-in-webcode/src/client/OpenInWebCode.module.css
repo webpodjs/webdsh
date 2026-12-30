@@ -1,0 +1,10 @@
+/* The action's label, beside its icon: left out where the header is narrow (the icon and its title remain). */
+.label {
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .label {
+    display: none;
+  }
+}

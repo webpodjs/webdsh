@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
 const bundle = new URL('../lib/client.js', import.meta.url)
-const Button = (props: { children?: ReactNode; title?: string }): ReactNode => createElement('button', { title: props.title }, props.children)
+const Button = (props: { children?: ReactNode; title?: string; variant?: string; icon?: ReactNode }): ReactNode => createElement('button', { title: props.title, 'data-variant': props.variant }, props.icon, props.children)
 
 function load(): Record<string, any> {
   let exports: Record<string, any> | undefined
@@ -39,6 +39,9 @@ describe.skipIf(!existsSync(bundle))('Client bundle', () => {
       useSessions: (select: (state: unknown) => unknown) => select({ byId: { s1: { cwd } } }),
     }))
     expect(render('/workspace/app')).toContain('open')
+    // (as the header's other actions: a ghost button with its icon, its label beside it)
+    expect(render('/workspace/app')).toContain('data-variant="ghost"')
+    expect(render('/workspace/app')).toMatch(/<svg[^>]*stroke="currentColor"/)
     expect(render(undefined)).toBe('')
   })
 

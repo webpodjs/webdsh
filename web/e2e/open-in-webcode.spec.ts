@@ -110,6 +110,30 @@ async function refusingAttachPage(context: BrowserContext) {
   }));
 }
 
+test("looks as the Session header's other actions: a ghost button with its icon, in either theme", async ({ page }) => {
+  const action = await sessionAction(page);
+  await expect(action).toBeVisible();
+  // (the Export beside it: packages/transfer's ghost button)
+  const exportAction = page.getByRole("button", { name: /Export|导出/ }).first();
+  await expect(exportAction).toBeVisible();
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.mouse.move(0, 0);
+    const look = (b: typeof action) => b.evaluate((el) => { const s = getComputedStyle(el); return { background: s.backgroundColor, color: s.color, border: s.borderTopWidth }; });
+    expect(await look(action)).toEqual(await look(exportAction));
+    await expect(action.locator("svg")).toBeVisible();
+    // (the header's actions around it, for a look: test-results/)
+    const box = await action.boundingBox();
+    if (box) await page.screenshot({ path: test.info().outputPath("header-" + scheme + ".png"), clip: { x: Math.max(0, box.x - 260), y: Math.max(0, box.y - 12), width: 520, height: box.height + 24 } });
+  }
+  // Narrow: its icon only, its name in its title and label.
+  await expect(action.getByText("Open in WebCode")).toBeVisible();
+  await page.setViewportSize({ width: 700, height: 900 });
+  await expect(action.getByText("Open in WebCode")).toBeHidden();
+  await expect(action.locator("svg")).toBeVisible();
+  await expect(action).toHaveAttribute("aria-label", /WebCode/);
+});
+
 test("refused: the action says why and opens a copy next", async ({ page, context }) => {
   await refusingAttachPage(context);
   const action = await sessionAction(page);
