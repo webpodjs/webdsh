@@ -9,7 +9,7 @@ GitHub sign-in for WebDSH: the user signs in to GitHub once, on the page, and gi
 
 ## Signing in
 
-Sign in to GitHub (Settings, GitHub, or the activation prompt on the Plugins page) asks GitHub for a device code and opens `https://github.com/login/device` in a new tab. The section shows the code to enter there; once the user has entered it and authorized the app, the Host gets the token, reads the account (`api.github.com/user`) and stores both in the vault. The scopes asked for are `repo` and `workflow`, as VS Code's git asks for them.
+Sign in to GitHub (Settings, GitHub, or the activation prompt on the Plugins page) asks GitHub for a device code and opens `https://github.com/login/device` in a new tab. The section shows the code to enter there; once the user has entered it and authorized the app, the Host gets the token, reads the account (`api.github.com/user`) and stores both in the vault. The scopes asked for are `repo`, `workflow`, `user:email` and `read:user`, the ones VS Code's GitHub extension asks for, so that the account can be handed to WebCode as its GitHub session.
 
 github.com's device endpoints send no CORS headers, so the Host reaches them through the site's proxy, `/_auth/github/` on the page's origin (`deploy/src/auth.js`, a copy of WebCode's), which also puts the site's OAuth app in (`GITHUB_CLIENT_ID` of the Worker). The page tells the Host where it is (`WEBDSH_GITHUB_AUTH`): its own origin's over HTTPS, else the deployed site's, https://dsh.webpod.top/_auth/github (from a dev server: the pod's loopback is its own). Every request is the pod's network, the browser's `fetch()`, from the execution origin.
 

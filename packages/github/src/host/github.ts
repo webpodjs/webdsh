@@ -5,8 +5,11 @@
  * network, the browser's fetch().
  */
 
-/** The scopes asked for: repositories (clone, push) and workflow files, as VS Code's git asks for them. */
-export const SCOPES = ['repo', 'workflow']
+/**
+ * The scopes asked for: repositories (clone, push), workflow files, and the account's emails and profile. VS Code's
+ * GitHub extension asks for these four: a session of the account given to WebCode then matches its requests.
+ */
+export const SCOPES = ['repo', 'workflow', 'user:email', 'read:user']
 
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
 const API = 'https://api.github.com'

@@ -22,7 +22,7 @@ describe('device code flow', () => {
     const { fetch, calls } = fakeFetch([[200, { device_code: 'dc', user_code: 'ABCD-1234', verification_uri: 'https://github.com/login/device', expires_in: 899, interval: 5 }]])
     expect(await requestDeviceCode({ endpoint, fetch })).toEqual({ ...code, expiresIn: 899 })
     expect(calls[0]!.url).toBe('https://dsh.example/_auth/github/login/device/code')
-    expect(new URLSearchParams(calls[0]!.body).get('scope')).toBe('repo workflow')
+    expect(new URLSearchParams(calls[0]!.body).get('scope')).toBe('repo workflow user:email read:user')
     expect(calls[0]!.headers.accept).toBe('application/json')
   })
 
