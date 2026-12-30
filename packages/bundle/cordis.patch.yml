@@ -42,6 +42,14 @@
     - id: webdsh-open-in-webcode
       name: '@webdsh/dsh-open-in-webcode'
 
+# What the agent should know of the pod (where commands run, wpm, Linux on
+# demand, the network), and the WebPod skills it copies into the workspace.
+- insert:
+    - id: webdsh-webpod-context
+      name: '@webdsh/dsh-webpod-context'
+      config:
+        skillsDirectory: /workspace/.webdsh/skills
+
 # ── rows that act on the user's own machine ───────────────────────────────
 
 # Opens files in applications installed on the Host's operating system; a

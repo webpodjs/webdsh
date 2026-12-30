@@ -1,0 +1,43 @@
+{
+  "name": "@webdsh/dsh-webpod-context",
+  "description": "What the agent should know of the pod it runs in, and the WebPod skills in the workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "skills",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "license": "Apache-2.0",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": ">=4.0.5 <5",
+    "@deepseek-ai/dsh-skill-filesystem": ">=0.4.0-rc.2",
+    "@deepseek-ai/dsh-system-prompt": ">=0.4.0-rc.2"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.3.0",
+    "@deepseek-ai/dsh-skill": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-skill-filesystem": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-system-prompt": "0.4.0-rc.2",
+    "@types/node": "^22",
+    "tsdown": "^0.15.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

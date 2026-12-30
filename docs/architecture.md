@@ -42,6 +42,10 @@ A command that DSH runs in its sandbox (`landlock-run`: read-only, or writable i
 
 git is WebAssembly that runs on the host, as in WebCode: a git command needs no Linux. WebPod's git package hands a few subcommands to the guest's git (`git submodule`, for example). While Linux has not booted yet, such a command fails (exit 127) and the page boots Linux for it, as for any command that host processes cannot run (`needsguest`). Once Linux is up, it runs there.
 
+## The agent's context
+
+The model learns where it is from `packages/webpod-context`, a row of the webdsh bundle: a system-prompt section (its commands run in the tab's pod; what runs on the host and what needs Linux, which boots on demand; wpm for more tools; the network through the browser), the same text in every pod, and three skills (`webpod-tools`, `webpod-python`, `webpod-linux`). The skills are copied into the pod's workspace, `/workspace/.webdsh/skills`, at each start, where a skill-filesystem provider of the plugin's own finds them; a copy the user changed is left as it is ([its README](../packages/webpod-context/README.md)). The rows of DeepSeek Harness that cannot work for a Host in a tab are off: scheduled tasks, remote connection, the harness development context, computer use, the DeepSeek account and opening files in the system's applications ([packages/bundle](../packages/bundle/README.md)).
+
 ## Credentials
 
 The Host's API keys and sign-in records stay in the page (`packages/credentials-browser`): the app origin's IndexedDB, each value encrypted with AES-GCM under a non-extractable key. The webdsh profile replaces DSH's file-backed credentials provider with one that asks the page for each value over the Host process's IPC channel (`pod.spawn(..., { ipc: true })`; `src/host.ts` serves it from the vault, `src/credentials.ts`). Nothing is written to the pod's storage, where the model's shell commands could read it.
