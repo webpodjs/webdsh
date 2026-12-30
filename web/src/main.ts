@@ -7,6 +7,7 @@ import { applyIndexInjections } from "@deepseek-ai/dsh-client-web/injections";
 import type { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
 import { clientConnected, installCarrier, podWebSocketFactory, signIn } from "./carrier";
+import { githubSession } from "./github";
 import { DEFAULT_PROFILE, HOST_ORIGIN, hostInjections, startHost } from "./host";
 import { addHostTree, hostTreeComplete } from "./hostTree";
 import { networkOptions } from "./network";
@@ -48,9 +49,10 @@ pod.then((p) => {
 }, () => {});
 
 /**
- * What the page's own code shares with WebDSH's Client plugins: the pod (docs/architecture.md, "The page's globals").
+ * What the page's own code shares with WebDSH's Client plugins: the pod, and the GitHub account's session for WebCode
+ * (docs/architecture.md, "The page's globals").
  */
-(globalThis as { __WEBDSH__?: unknown }).__WEBDSH__ = { pod };
+(globalThis as { __WEBDSH__?: unknown }).__WEBDSH__ = { pod, githubSession };
 
 /**
  * Another tab has the pod open: WebPod runs its host processes in that tab only (the tab that holds its workspace), and

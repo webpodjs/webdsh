@@ -4,6 +4,7 @@
 //
 // - refused: WebCode's attach page (stood in for) refuses the pod: the action says why and opens a copy at the next
 //   click. Needs no WebCode.
+// - signed in to GitHub: the GitHub plugin's account goes with the share, to WebCode's origin (stood in for).
 // - attached: with WEBDSH_E2E_WEBCODE, a local WebCode (its web/ dev server, with VITE_WEBCODE_ATTACH_ORIGINS listing
 //   this page's origin) answers for https://code.webpod.top: its workbench shows the Session's folder from the pod.
 //
@@ -110,6 +111,32 @@ test("refused: the action says why and opens a copy next", async ({ page, contex
   await (await tab).waitForLoadState();
   await expect(action).toHaveText("Open a copy in WebCode");
   await expect(action).toHaveAttribute("title", /may not open WebCode on its pod/);
+});
+
+test("signed in to GitHub: the account goes with the share to WebCode's attach page", async ({ page, context }) => {
+  // The stand-in says what it was given (the token only as whether it is the account's) in its refusal, which the
+  // action shows as its title.
+  await context.route(WEBCODE + "embed/attach.html?*", (route) => route.fulfill({
+    contentType: "text/html",
+    body: "<script>addEventListener('message', (e) => { e.ports[0]?.close(); const g = e.data.github;"
+      + " const said = g ? g.account.label + ' ' + g.account.id + ' ' + g.scopes.join(',') + ' ' + (g.accessToken === 'gho_webdshE2eNotAToken') : 'none';"
+      + " opener.postMessage({ type: 'webcode-attach-result', error: 'github: ' + said }, e.origin); });"
+      + " opener.postMessage({ type: 'webcode-attach-ready', version: 1 }, '*');</script>",
+  }));
+  const action = await sessionAction(page);
+  await page.evaluate(async () => {
+    const credentials = "/src/credentials.ts";
+    const { vault } = await import(credentials);
+    const v = await vault;
+    const { version } = await v.readRecord("webdsh-github/account");
+    const payload = { token: "gho_webdshE2eNotAToken", scopes: ["repo", "workflow", "user:email", "read:user"], user: { id: 1, login: "webdsh-e2e" } };
+    if (!(await v.writeRecord("webdsh-github/account", { kind: "grant", payload }, version))) throw new Error("the record changed meanwhile");
+  });
+  await expect(action).toHaveText("Open in WebCode");
+  const tab = context.waitForEvent("page");
+  await action.click();
+  await (await tab).waitForLoadState();
+  await expect(action).toHaveAttribute("title", /github: webdsh-e2e 1 repo,workflow,user:email,read:user true/);
 });
 
 test("attached: WebCode's workbench on the Session's folder in the page's pod (WEBDSH_E2E_WEBCODE)", async ({ page, context }) => {

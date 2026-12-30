@@ -74,4 +74,4 @@ The Host's web application authenticates the Client with a cookie: its launch UR
 
 ## The page's globals
 
-`globalThis.__WEBDSH__ = { pod }`: the pod (a promise of it), for WebDSH's own Client plugins (previews, ports).
+`globalThis.__WEBDSH__ = { pod, githubSession }`: the pod (a promise of it), for WebDSH's own Client plugins (previews, ports), and `githubSession()`, the GitHub plugin's account as a session (`src/github.ts`, read from the vault when called), which Open in WebCode hands to WebCode's tab on the pod. Scripts of the page's origin can use the vault anyway; nothing of the pod's can reach either.

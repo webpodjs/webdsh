@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { open, openOnPod } from '@webpodjs/webcode-sdk'
 import { en, zh } from './locales.ts'
 import { OpenInWebCode, WEBCODE_ORIGIN } from './OpenInWebCode.tsx'
-import { pageFs, shareablePod } from './page-pod.ts'
+import { pageFs, pageGitHubSession, shareablePod } from './page-pod.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'webdsh-open-in-webcode'
@@ -44,7 +44,8 @@ export function apply(ctx: Context): void {
     openOnPod: async (folder: string) => {
       const p = await pod
       if (p === undefined) throw new Error('this page cannot share its pod')
-      await openOnPod({ folder }, p, { origin: WEBCODE_ORIGIN })
+      // The GitHub account goes to WebCode's origin only, which keeps it in that tab's memory.
+      await openOnPod({ folder }, p, { origin: WEBCODE_ORIGIN, github: pageGitHubSession })
     },
     now: () => performance.now(),
   }
