@@ -1,0 +1,3 @@
+- insert:
+    - id: webdsh-editor
+      name: '@webdsh/dsh-editor'

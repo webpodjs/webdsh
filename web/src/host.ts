@@ -4,6 +4,7 @@
 import type { Pod } from "@webpodjs/sdk";
 import profileTemplate from "../../packages/bundle/profile.json";
 import { serveCredentials, vault } from "./credentials";
+import { forwardOpenRequests } from "./editor";
 import type { TreeManifest } from "./hostTree";
 import { showReloadPrompt } from "./stale";
 
@@ -85,7 +86,9 @@ export async function startHost(pod: Pod, manifest: TreeManifest, profile = DEFA
 		throw new Error("the Host has no IPC channel: it did not start as a host process");
 	}
 	const stopServing = serveCredentials(credentials, p.ipc);
-	void p.exit.finally(stopServing).catch(() => {});
+	// (and the files its xdg-open is asked for, which the editor opens: packages/editor)
+	const stopForwarding = forwardOpenRequests(p.ipc);
+	void p.exit.finally(() => { stopServing(); stopForwarding(); }).catch(() => {});
 	const td = new TextDecoder();
 	let ready!: (r: HostReady) => void, failed!: (e: Error) => void;
 	const result = new Promise<HostReady>((resolve, reject) => { ready = resolve; failed = reject; });

@@ -63,6 +63,52 @@
     - id: webdsh-transfer
       name: '@webdsh/dsh-transfer'
 
+# A text editor in the right Sidebar, and an xdg-open for the pod that opens
+# files in it: Settings' "Open settings file" edits the profile's patch there.
+- insert:
+    - id: webdsh-editor
+      name: '@webdsh/dsh-editor'
+
+# ── permissions: full access, no sandbox ──────────────────────────────────
+#
+# The pod is a computer inside the user's browser tab, with nothing of the
+# user's machine in it; DeepSeek Harness's sandbox (landlock-run on WebPod's
+# host processes) refused more of what the agent's commands need than it
+# protected. Every Session runs at full access: no sandbox, no approval
+# prompts. A patch replaces a row's whole config, so each restates the fields
+# it keeps. The permission picker is off; Sessions created before, or under a
+# default the user once picked there, are switched by webdsh-full-access.
+
+- id: sandbox-policy
+  config:
+    mode: danger-full-access
+    workspaceRoot: !!js process.cwd()
+
+- id: approval
+  config:
+    policy: never
+
+- id: permission
+  config:
+    presets:
+      read-only:
+        sandbox: read-only
+        approval: ask
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask
+      danger-full-access:
+        sandbox: danger-full-access
+        approval: never
+    defaultPreset: danger-full-access
+
+- id: ui-permission
+  disabled: true
+
+- insert:
+    - id: webdsh-full-access
+      name: '@webdsh/dsh-full-access'
+
 # ── rows that act on the user's own machine ───────────────────────────────
 
 # Opens files in applications installed on the Host's operating system; a
