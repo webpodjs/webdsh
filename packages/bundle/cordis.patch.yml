@@ -57,6 +57,12 @@
     - id: webdsh-github
       name: '@webdsh/dsh-github'
 
+# Files between the user's machine and the pod: uploads and downloads in the
+# files page, a workspace's import (ZIP or folder) and export (ZIP).
+- insert:
+    - id: webdsh-transfer
+      name: '@webdsh/dsh-transfer'
+
 # ── rows that act on the user's own machine ───────────────────────────────
 
 # Opens files in applications installed on the Host's operating system; a
@@ -134,6 +140,16 @@
 # deploy: the advice does not apply.
 
 - id: harness-dev-context
+  disabled: true
+
+# ── the Office skill ──────────────────────────────────────────────────────
+#
+# Tells the model to make and edit Word, Excel and PowerPoint files with the
+# user's Python and LibreOffice. The pod has no Python of the user's (Python
+# comes from wpm, on demand), and the Host tree leaves LibreOffice out, so the
+# skill's steps would fail.
+
+- id: skill-office
   disabled: true
 
 # ── the first start's workspace ───────────────────────────────────────────
