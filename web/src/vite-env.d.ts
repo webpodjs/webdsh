@@ -12,8 +12,10 @@ interface ImportMetaEnv {
 /** The build's execution origin on WebDSH's own site, and where it is used (vite.config.ts, execOrigin.ts). */
 declare const __WEBDSH_EXEC_SAME_SITE__: { url: string; where: string };
 
-/** The hosts of WebDSH whose sites' partitions (<key>-<host>) the page is on (vite.config.ts). */
+/** The hosts of WebDSH (vite.config.ts). */
 declare const __WEBDSH_SITE_HOSTS__: string[];
+/** The domain of their sites' partitions: <key>-<a host's first label>.<it> (vite.config.ts). */
+declare const __WEBDSH_PARTITION_DOMAIN__: string;
 
 /** dsh.json: the DeepSeek Harness release the page and its Host tree are of. */
 declare const __WEBDSH_DSH__: { version: string; prefix: string; port: number };

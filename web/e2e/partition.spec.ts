@@ -6,7 +6,7 @@
 // - a top-level ?embed=1 (the embed's headers are an iframe's only), and a sign-in route's answer: with
 //   WEBDSH_E2E_WORKER, the site's Worker as `wrangler dev` serves it (deploy/: build.sh, then
 //   `npx wrangler dev --port 8788 --ip 127.0.0.1`; WEBDSH_E2E_WORKER=http://localhost:8788), or a deployment's
-//   (WEBDSH_URL; its partitions are <key>-<its host>);
+//   (WEBDSH_URL; its partitions are where its /_partitions says, <key>-dsh.webpodapps.top);
 // - an answer of the service worker's own (no page to reach the Host: 503): there, or on the dev server.
 import { expect, test, type Page } from "@playwright/test";
 
@@ -15,8 +15,13 @@ const DEPLOYED = process.env.WEBDSH_URL;
 const WORKER = DEPLOYED ?? process.env.WEBDSH_E2E_WORKER;
 const BASE = new URL(WORKER ?? "http://localhost:8090");
 const KEY = "0123456789abcdef";
-/** The partition's origin: <key>-<host> of a deployment; else <key>.localhost on the server's port. */
-const PARTITION = DEPLOYED ? BASE.protocol + "//" + KEY + "-" + BASE.host : BASE.protocol + "//" + KEY + ".localhost:" + BASE.port;
+/** The partition's origin: as the deployment, or wrangler dev, says (its /_partitions); else <key>.localhost on the dev server's port. */
+let PARTITION = BASE.protocol + "//" + KEY + ".localhost:" + BASE.port;
+test.beforeAll(async () => {
+  if (!WORKER) return;
+  const { partitions } = (await (await fetch(new URL("/_partitions", WORKER))).json()) as { partitions: string };
+  PARTITION = new URL(partitions.replace("{key}", KEY)).origin;
+});
 
 test.use({ channel: "chromium", ...(DEPLOYED ? {} : { launchOptions: { args: ["--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets"] } }) });
 test.skip(({ browserName }) => browserName !== "chromium", "Chromium only");

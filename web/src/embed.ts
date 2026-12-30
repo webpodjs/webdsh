@@ -1,24 +1,47 @@
 // WebDSH embedded in another site's page (docs/embedding.md): in an iframe of it (?embed=1) or in a tab it opened,
-// both on that site's partition of WebDSH (<key>-dsh.webpod.top: an origin, and so storage, of its own). The page that
+// both on that site's partition of WebDSH (<key>-dsh.webpodapps.top: an origin, and so storage, of its own, on
+// another site than WebDSH's own). The page that
 // embeds WebDSH drives it over a MessagePort: what it gives (its pod, a GitHub session, a profile, plugins,
 // credentials), and what WebDSH tells it. Only a page of the site whose key the host has may: the parent of the frame
 // (and the frame's parent is what the browser says it is), or the opener of the tab. Everything WebDSH keeps there is
 // that site's: its own pods and credentials are named after the key too.
 import { EmbedError, FEATURES, MESSAGES, parseGitHubSession, partitionKey, PROTOCOL } from "../../sdk/src/protocol.ts";
-import { pageMode, topIsOwnSite, type Mode } from "./embedMode";
+import { pageMode, partitionHosts, topIsOwnSite, type Mode } from "./embedMode";
 import { parseProvision, type Provision } from "./provisionConfig";
 
 export type { Mode } from "./embedMode";
 
 /** This page's mode. */
-export const mode: Mode = pageMode(location.hostname, new URLSearchParams(location.search), window.top !== window, __WEBDSH_SITE_HOSTS__);
+export const mode: Mode = pageMode(location.hostname, new URLSearchParams(location.search), window.top !== window, partitionHosts(__WEBDSH_SITE_HOSTS__, __WEBDSH_PARTITION_DOMAIN__));
 
 /**
- * The frame's top-level page is of WebDSH's own site (`webpod.top`), where it does not start (embedMode.ts,
- * topIsOwnSite): no connection is taken, no plain start.
+ * The frame's top-level origin as far as it is known: `location.ancestorOrigins`' last (Chromium, Safari); where the
+ * browser does not say (Firefox), its parent's (`parent`: the connection's, or the referrer's) when the parent is the
+ * top; undefined otherwise.
  */
-export const embeddedInOwnSite = mode.kind === "embed" && topIsOwnSite(location.hostname, location.ancestorOrigins);
-if (embeddedInOwnSite) console.error("[webdsh] embedded in a page of WebDSH's own site (" + location.ancestorOrigins[location.ancestorOrigins.length - 1] + "): it does not start there");
+function topOrigin(parent: string | undefined): string | undefined {
+	const ancestors = location.ancestorOrigins;
+	if (ancestors?.length) return ancestors[ancestors.length - 1];
+	return window.parent === window.top ? parent : undefined;
+}
+
+/**
+ * Whether the frame may start under `parent`: its top-level page is known (embedMode.ts, topIsOwnSite) and of none of
+ * WebDSH's own sites (webpod.top, the partitions' webpodapps.top). An unknown top (a frame in a frame, where the
+ * browser does not say) is refused too.
+ */
+function topAllowed(parent: string | undefined): boolean {
+	const top = topOrigin(parent);
+	if (!top || top === "null") {
+		console.error("[webdsh] the page that embeds this frame is not known: it does not start");
+		return false;
+	}
+	if (topIsOwnSite(location.hostname, [top], __WEBDSH_SITE_HOSTS__)) {
+		console.error("[webdsh] embedded in a page of WebDSH's own sites (" + top + "): it does not start there");
+		return false;
+	}
+	return true;
+}
 
 /**
  * Whether `origin` is the parent's as the browser says it (`location.ancestorOrigins[0]`: Chromium, Safari), where
@@ -35,14 +58,15 @@ async function isPartitionParent(origin: string, key: string): Promise<boolean> 
  * (`location.ancestorOrigins[0]`) or, where it does not, the referrer.
  */
 export async function plainParentIsPartition(key: string): Promise<boolean> {
-	if (embeddedInOwnSite) return false;
 	const ancestors = location.ancestorOrigins;
 	let parent: string;
 	try {
+		// (no referrer, or an opaque one: not known, so no start)
 		parent = ancestors?.length ? ancestors[0] : new URL(document.referrer).origin;
 	} catch {
 		return false;
 	}
+	if (parent === "null" || !topAllowed(parent)) return false;
 	return (await partitionKey(parent)) === key;
 }
 
@@ -234,8 +258,8 @@ export function connectParent(key: string): Promise<EmbedSession> {
 		addEventListener("message", async function onConnect(event) {
 			if (event.source !== window.parent || event.data?.type !== MESSAGES.embedConnect || !event.ports[0]) return;
 			const port = event.ports[0];
-			if (embeddedInOwnSite) {
-				refuse(port, new EmbedError("WebDSH does not start in a page of its own site", "EACCES"));
+			if (!topAllowed(event.origin)) {
+				refuse(port, new EmbedError("WebDSH does not start under a page of its own sites, nor under one it does not know", "EACCES"));
 				return;
 			}
 			if (!(await isPartitionParent(event.origin, key))) {

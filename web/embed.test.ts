@@ -1,34 +1,41 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { pageMode, partitionOfHost, topIsOwnSite } from "./src/embedMode.ts";
+import { pageMode, partitionHosts, partitionOfHost, topIsOwnSite } from "./src/embedMode.ts";
 import { embedPodId } from "./src/podId.ts";
 import { hasClientHalf, matchesIntegrity, parseProvision } from "./src/provisionConfig.ts";
 
 const q = (s: string) => new URLSearchParams(s);
 
 const HOSTS = ["dsh.webpod.top", "dsh-staging.webpod.top"];
+const PARTITIONS = partitionHosts(HOSTS, "webpodapps.top");
 const K = "0123456789abcdef";
 
-test("partitionOfHost: <key>-<a host of WebDSH's>, or <key>.localhost; nothing else", () => {
-	assert.equal(partitionOfHost(K + "-dsh.webpod.top", HOSTS), K);
-	assert.equal(partitionOfHost(K.toUpperCase() + "-DSH-STAGING.webpod.top.", HOSTS), K);
-	assert.equal(partitionOfHost(K + ".localhost", HOSTS), K);
-	for (const h of ["dsh.webpod.top", K + "-code.webpod.top", K + "-dsh.webpod.top.evil.example", K + ".dsh.webpod.top", "x" + K + "-dsh.webpod.top", K.slice(1) + "-dsh.webpod.top", K + "-dsh-x.webpod.top", K + ".x.localhost", "localhost"]) {
-		assert.equal(partitionOfHost(h, HOSTS), undefined, h);
+test("partitionHosts: {key}-<a host's first label>.<the partitions' domain>", () => {
+	assert.deepEqual(PARTITIONS, ["{key}-dsh.webpodapps.top", "{key}-dsh-staging.webpodapps.top"]);
+	assert.deepEqual(partitionHosts(HOSTS, ""), []);
+});
+
+test("partitionOfHost: a partition's host of WebDSH's, or <key>.localhost; nothing else", () => {
+	assert.equal(partitionOfHost(K + "-dsh.webpodapps.top", PARTITIONS), K);
+	assert.equal(partitionOfHost(K.toUpperCase() + "-DSH-STAGING.webpodapps.top.", PARTITIONS), K);
+	assert.equal(partitionOfHost(K + ".localhost", PARTITIONS), K);
+	for (const h of ["dsh.webpod.top", K + "-dsh.webpod.top", K + "-code.webpodapps.top", K + "-dsh.webpodapps.top.evil.example", K + ".dsh.webpodapps.top", "x" + K + "-dsh.webpodapps.top", K.slice(1) + "-dsh.webpodapps.top", K + "-dsh-x.webpodapps.top", K + ".x.localhost", "localhost"]) {
+		assert.equal(partitionOfHost(h, PARTITIONS), undefined, h);
 	}
 });
 
 test("pageMode: on a partition's host, an iframe with ?embed=1 or a tab; WebDSH's own page on any other", () => {
-	assert.deepEqual(pageMode("dsh.webpod.top", q(""), false, HOSTS), { kind: "page" });
+	assert.deepEqual(pageMode("dsh.webpod.top", q(""), false, PARTITIONS), { kind: "page" });
 	// (WebDSH's own host is never an embed: its storage is the user's own)
-	assert.deepEqual(pageMode("dsh.webpod.top", q("embed=1"), true, HOSTS), { kind: "page" });
-	assert.deepEqual(pageMode(K + "-dsh.webpod.top", q("embed=1"), true, HOSTS), { kind: "embed", key: K, attach: false, provision: false });
-	assert.deepEqual(pageMode(K + "-dsh.webpod.top", q("embed=1&attach=1"), true, HOSTS), { kind: "embed", key: K, attach: true, provision: false });
-	assert.deepEqual(pageMode(K + ".localhost", q("embed=1&provision=1"), true, HOSTS), { kind: "embed", key: K, attach: false, provision: true });
-	assert.deepEqual(pageMode(K + "-dsh.webpod.top", q("attach=1"), false, HOSTS), { kind: "site", key: K });
-	assert.deepEqual(pageMode(K + "-dsh.webpod.top", q("embed=1"), false, HOSTS), { kind: "site", key: K });
-	assert.deepEqual(pageMode(K + "-evil.example", q("embed=1"), true, HOSTS), { kind: "page" });
+	assert.deepEqual(pageMode("dsh.webpod.top", q("embed=1"), true, PARTITIONS), { kind: "page" });
+	assert.deepEqual(pageMode(K + "-dsh.webpodapps.top", q("embed=1"), true, PARTITIONS), { kind: "embed", key: K, attach: false, provision: false });
+	assert.deepEqual(pageMode(K + "-dsh.webpodapps.top", q("embed=1&attach=1"), true, PARTITIONS), { kind: "embed", key: K, attach: true, provision: false });
+	assert.deepEqual(pageMode(K + ".localhost", q("embed=1&provision=1"), true, PARTITIONS), { kind: "embed", key: K, attach: false, provision: true });
+	assert.deepEqual(pageMode(K + "-dsh.webpodapps.top", q("attach=1"), false, PARTITIONS), { kind: "site", key: K });
+	assert.deepEqual(pageMode(K + "-dsh.webpodapps.top", q("embed=1"), false, PARTITIONS), { kind: "site", key: K });
+	assert.deepEqual(pageMode(K + "-dsh.webpod.top", q("embed=1"), true, PARTITIONS), { kind: "page" });
+	assert.deepEqual(pageMode(K + "-evil.example", q("embed=1"), true, PARTITIONS), { kind: "page" });
 });
 
 test("embedPodId: embed-<key>-<name>, never one of WebDSH's own page's", () => {
@@ -79,16 +86,16 @@ test("hasClientHalf: dsh.client, or a ./client export", () => {
 	assert.equal(hasClientHalf({ name: "x", exports: "./lib/index.js" }), false);
 });
 
-test("topIsOwnSite: a top-level page of the frame's own site (webpod.top's), by ancestorOrigins' last origin", () => {
-	const host = K + "-dsh.webpod.top";
-	assert.equal(topIsOwnSite(host, ["https://webpod.top"]), true);
-	assert.equal(topIsOwnSite(host, ["https://app.example", "https://code.webpod.top"]), true);
-	assert.equal(topIsOwnSite(host, ["https://evil.example", "https://dsh.webpod.top"]), true);
-	assert.equal(topIsOwnSite(host, ["https://code.webpod.top", "https://app.example"]), false);
-	assert.equal(topIsOwnSite(host, ["https://webpod.top.example"]), false);
-	assert.equal(topIsOwnSite(host, ["https://app.example"]), false);
+test("topIsOwnSite: a top-level page of WebDSH's own sites (the partitions' webpodapps.top, WebDSH's webpod.top), by ancestorOrigins' last origin", () => {
+	const host = K + "-dsh.webpodapps.top";
+	for (const top of ["https://webpod.top", "https://code.webpod.top", "https://dsh.webpod.top", "https://webpodapps.top", "https://fedcba9876543210-code.webpodapps.top"]) {
+		assert.equal(topIsOwnSite(host, ["https://app.example", top], HOSTS), true, top);
+	}
+	assert.equal(topIsOwnSite(host, ["https://code.webpod.top", "https://app.example"], HOSTS), false);
+	assert.equal(topIsOwnSite(host, ["https://webpod.top.example"], HOSTS), false);
+	assert.equal(topIsOwnSite(host, ["https://app.example"], HOSTS), false);
 	// (Firefox: no ancestorOrigins)
-	assert.equal(topIsOwnSite(host, undefined), false);
-	assert.equal(topIsOwnSite(host, []), false);
-	assert.equal(topIsOwnSite(K + ".localhost", ["http://127.0.0.1:8090"]), false);
+	assert.equal(topIsOwnSite(host, undefined, HOSTS), false);
+	assert.equal(topIsOwnSite(host, [], HOSTS), false);
+	assert.equal(topIsOwnSite(K + ".localhost", ["http://127.0.0.1:8090"], HOSTS), false);
 });

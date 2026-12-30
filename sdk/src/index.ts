@@ -1,8 +1,13 @@
 // WebDSH's embedding SDK (docs/embedding.md): WebDSH (DeepSeek Harness, its Host in a pod) in an iframe of the page,
 // on a pod of the page's or one of its own, or in a tab of its own on a pod of the page's. No dependencies.
-import { EmbedError, FEATURES, GITHUB_SCOPES, MESSAGES, parseGitHubSession, partitionKey, partitionOrigin, PROTOCOL, type Feature, type GitHubSession } from "./protocol.ts";
+import { EmbedError, FEATURES, GITHUB_SCOPES, MESSAGES, parseGitHubSession, partitionKey, partitionOrigin, partitions, PROTOCOL, type Feature, type GitHubSession } from "./protocol.ts";
 
-export { EmbedError, FEATURES, GITHUB_SCOPES, parseGitHubSession, partitionKey, partitionOrigin, PROTOCOL, type Feature, type GitHubSession };
+export { EmbedError, FEATURES, GITHUB_SCOPES, parseGitHubSession, partitionKey, partitionOrigin, partitions, PROTOCOL, type Feature, type GitHubSession };
+
+/** This site's partition of WebDSH at `origin`: where the deployment says its partitions are, with this site's key. */
+async function sitePartition(origin: string): Promise<string> {
+	return partitionOrigin(await partitions(origin), await partitionKey(location.origin));
+}
 
 /**
  * A pod of this page (WebPod's `Pod`, 0.8.0 and later): WebDSH attaches to it through one of its shares
@@ -310,11 +315,11 @@ class Connection {
 }
 
 /**
- * The URL of WebDSH's frame in this page: on this site's partition of WebDSH (`<key>-dsh.webpod.top`), which takes
- * its connection from a page of this origin only.
+ * The URL of WebDSH's frame in this page: on this site's partition of WebDSH (`https://<key>-dsh.webpodapps.top`, as
+ * the deployment at `origin` says: its `/_partitions`), which takes its connection from a page of this origin only.
  */
 export async function embedUrl(options: { origin?: string; pod?: SharedPod | string } = {}): Promise<string> {
-	const url = new URL("/", partitionOrigin(new URL(options.origin ?? DEFAULT_ORIGIN).origin, await partitionKey(location.origin)));
+	const url = new URL("/", await sitePartition(new URL(options.origin ?? DEFAULT_ORIGIN).origin));
 	url.searchParams.set("embed", "1");
 	// (attach=1: on the page's pod, which it waits for; provision=1: on a pod of its own, once the page said start)
 	if (typeof options.pod === "object") url.searchParams.set("attach", "1");
@@ -339,6 +344,9 @@ export async function embed(element: HTMLElement | string, options: EmbedOptions
 	if (target.id) iframe.id = target.id;
 	iframe.title = "WebDSH";
 	iframe.allow = "cross-origin-isolated; clipboard-read; clipboard-write";
+	// (the frame's request says this page's origin, whatever the page's own referrer policy: a frame whose embedding
+	// page it cannot tell, where the browser has no ancestorOrigins, does not start)
+	iframe.referrerPolicy = "origin";
 	const size = (v: string | number | undefined, d: string) => (v === undefined ? d : typeof v === "number" ? v + "px" : v);
 	iframe.style.cssText = "border:0;width:" + size(options.width, "100%") + ";height:" + size(options.height, "600px");
 	iframe.src = src;
@@ -386,7 +394,8 @@ export async function embed(element: HTMLElement | string, options: EmbedOptions
 
 /**
  * Opens WebDSH in a tab of its own on `pod`, a pod of this page, shared with `WEBDSH_ALLOW`. The tab is this site's
- * partition of WebDSH (`<key>-dsh.webpod.top`: its own storage, apart from the user's WebDSH and other sites'),
+ * partition of WebDSH (`https://<key>-dsh.webpodapps.top`, as the deployment says: another site than WebDSH's own,
+ * its own storage, apart from the user's WebDSH and other sites'),
  * which asks the user once before it attaches. The tab frames nothing (no previews in it), and `plugins` are Host
  * plugins only (`EINVAL` otherwise). Call it on a click (browsers open tabs on a user's gesture), from a page
  * whose Cross-Origin-Opener-Policy keeps its opener for the tab (not `same-origin`; in Chromium,
@@ -398,7 +407,13 @@ export async function openOnPod(pod: SharedPod, options: Provision & { origin?: 
 	// (opened before any await: the click's gesture lasts only so long)
 	const tab = window.open("about:blank", "_blank");
 	if (!tab) throw new EmbedError("the browser did not open a tab (openOnPod() needs a click)");
-	const siteOrigin = partitionOrigin(origin, await partitionKey(location.origin));
+	let siteOrigin: string;
+	try {
+		siteOrigin = await sitePartition(origin);
+	} catch (e) {
+		tab.close();
+		throw e;
+	}
 	tab.location.href = siteOrigin + "/?attach=1";
 	const connection = new Connection(options, pod);
 	let attached: ((error?: Error) => void) | undefined;

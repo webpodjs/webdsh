@@ -1,7 +1,7 @@
 // Embedding a deployment of WebDSH (WEBDSH_URL, as https://dsh-staging.webpod.top/): a site's page, made up here
 // (https://embedder.test, which the tests answer for: its page, the SDK's build, WebPod's SDK), embeds it with the SDK,
 // on WebPod's deployed execution origin. What embed.spec.ts checks against the dev server, against the deployed
-// Worker, its partitions' hosts (<key>-<WebDSH's host>) and their headers. Chromium only.
+// Worker, its partitions' hosts (as its /_partitions says: <key>-dsh.webpodapps.top) and their headers. Chromium only.
 import { expect, test, type BrowserContext, type Frame, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -16,9 +16,14 @@ const WEBPOD_VERSION = (JSON.parse(readFileSync(join(WEB, "webpod.json"), "utf8"
 const SITE = "https://embedder.test";
 const OTHER = "https://other.test";
 const key = (origin: string) => createHash("sha256").update(origin).digest("hex").slice(0, 16);
-const dsh = DEPLOYED ? new URL(DEPLOYED) : undefined;
-/** The site's partition of the deployment: <key>-<its host>. */
-const partition = (site: string) => "https://" + key(site) + "-" + dsh!.host;
+/** The deployment's sites' partitions, as it says (/_partitions): a template with {key}. */
+let partitions = "";
+test.beforeAll(async () => {
+  if (!DEPLOYED) return;
+  partitions = ((await (await fetch(new URL("/_partitions", DEPLOYED))).json()) as { partitions: string }).partitions;
+});
+/** The site's partition of the deployment (<key>-dsh.webpodapps.top). */
+const partition = (site: string) => new URL(partitions.replace("{key}", key(site))).origin;
 
 test.use({ channel: "chromium" });
 test.skip(({ browserName }) => browserName !== "chromium", "Chromium only");
