@@ -363,7 +363,13 @@ async function chooseWorkspace(page: Page, path: string) {
   // With a workspace already (the default one), the button opens a menu of them: its "Add workspace…"
   const add = page.getByRole("menuitem", { name: "Add workspace…" });
   await expect(add.or(dialog)).toBeVisible();
-  if (await add.isVisible()) await add.click();
+  if (await add.isVisible()) {
+    await add.click();
+    // Add workspace lists the ways to add one (packages/workspace-sources): the pod's folder dialog is the first
+    const sources = page.getByRole("dialog", { name: "Add a workspace" });
+    await expect(sources.or(dialog)).toBeVisible();
+    if (await sources.isVisible()) await sources.getByRole("button").filter({ hasText: "Choose a folder of the pod" }).click();
+  }
   await expect(dialog).toBeVisible();
   // Its listing first. The dialog can render again while the path is typed (as its listing renders, or once the
   // preview notice is gone), which leaves its text box; Edit path, the path and Enter again until the dialog's
