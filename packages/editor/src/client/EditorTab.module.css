@@ -1,0 +1,66 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 6px 16px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.path {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--dsw-alias-label-secondary);
+  font: 12px/18px var(--ds-font-family-code);
+}
+
+.status {
+  flex: none;
+  padding: 0 4px;
+  color: var(--dsw-alias-label-tertiary);
+  font: 12px/18px var(--dsw-font-family);
+}
+
+.notice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 16px;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-layer-1);
+  font: var(--dsw-font-markdown-small);
+}
+
+.editor {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.editor[hidden] {
+  display: none;
+}
+
+.start {
+  padding: 24px 16px;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-markdown-small);
+}
+
+.titleIcon {
+  flex: none;
+}
+
+.unsaved {
+  margin-left: 4px;
+  font-size: 8px;
+  vertical-align: middle;
+}

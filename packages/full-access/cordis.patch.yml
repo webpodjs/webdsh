@@ -1,0 +1,3 @@
+- insert:
+    - id: webdsh-full-access
+      name: '@webdsh/dsh-full-access'

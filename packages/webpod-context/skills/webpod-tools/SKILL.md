@@ -40,7 +40,7 @@ wpm remove duckdb
 | `duckdb` | `duckdb` | 11.3 MB |
 | `pandoc` | `pandoc` | 17.5 MB |
 
-- wpm downloads from npm's registry through the pod's network and checks each tarball's sha512. An install needs to write `~/.webpod`: when the sandbox refuses it, run the install outside the sandbox.
+- wpm downloads from npm's registry through the pod's network and checks each tarball's sha512. An install writes `~/.webpod`.
 - `wpm install --json <name>` prints the package's version and integrity.
 - `node`, `npm`, `npx`, `sh`, `bash` and `env` are never a tool's commands.
 
