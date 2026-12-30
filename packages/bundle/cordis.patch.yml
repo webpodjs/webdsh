@@ -50,6 +50,12 @@
       config:
         skillsDirectory: /workspace/.webdsh/skills
 
+# Files between the user's machine and the pod: uploads and downloads in the
+# files page, a workspace's import (ZIP or folder) and export (ZIP).
+- insert:
+    - id: webdsh-transfer
+      name: '@webdsh/dsh-transfer'
+
 # ── rows that act on the user's own machine ───────────────────────────────
 
 # Opens files in applications installed on the Host's operating system; a

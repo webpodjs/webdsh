@@ -64,6 +64,10 @@ The Host's web application authenticates the Client with a cookie: its launch UR
 
 `__DSH_TRANSPORT__.ownsHost` is true: the Host runs in the pod this page booted.
 
+## Files in and out
+
+The user's files reach the pod, and leave it, through the page, not the Host: [packages/transfer](../packages/transfer/README.md) reads and writes the pod's files (`pod.fs`) from the Client. The files page uploads files and folders into the folder it shows and downloads that folder as a ZIP file, and its tree's menus do the same for a folder; the workspace list imports a workspace from a ZIP file or a folder into a new folder of `/workspace` and adds it; the Session header exports the Session's folder as a ZIP file. Every file goes as a stream, one at a time: a picked file into `pod.fs.writeFile`, a ZIP entry from its slice of the picked file through `DecompressionStream`, a file of the pod from `pod.fs.createReadStream` through `CompressionStream` into the archive. Chromium's save dialog takes the archive as it is made; other browsers download it as a Blob once it is whole. DSH's own Download of a file (its Remote's `readBytes`, up to 32 MiB) stays as it is; a larger file's menu streams it from the pod instead.
+
 ## The page's globals
 
-`globalThis.__WEBDSH__ = { pod }`: the pod (a promise of it), for WebDSH's own Client plugins (previews, ports).
+`globalThis.__WEBDSH__ = { pod }`: the pod (a promise of it), for WebDSH's own Client plugins (previews, ports, Open in WebCode, uploads and downloads).
