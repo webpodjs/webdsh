@@ -12,11 +12,11 @@ The package is a DSH bundle: its `cordis.patch.yml` inserts the row `webdsh-open
 
 ## Limits
 
-- On the pod, WebCode can use the pod's files, processes, network and host processes (the share's `WEBCODE_ALLOW`), as the Session's agent can. It does not sign in to anything there.
+- On the pod, WebCode can use the pod's files, processes, network and host processes (the share's `WEBCODE_ALLOW`), as the Session's agent can. If the GitHub plugin has an account signed in, it goes with the share as WebCode's GitHub session (`openOnPod`'s `github`, read from the page's vault through `globalThis.__WEBDSH__.githubSession` each time WebCode's tab loads), to WebCode's origin only, which keeps it in that tab's memory: the Accounts menu and VS Code's GitHub extension have it. Signing out in WebCode leaves the page's account signed in.
 - A copy leaves out `node_modules`, `.git`, symbolic links and files over 5 MB, and stops at 2000 files or 50 MB (`src/client/collect.ts`).
 - Browsers open a tab only shortly after a click: a copy that takes more than 4 s waits for a second click on the same button.
 
-The plugin reaches the pod, its files and its `share`, through the page's `globalThis.__WEBDSH__.pod` (`src/client/page-pod.ts`). Its Host half does nothing.
+The plugin reaches the pod, its files and its `share`, through the page's `globalThis.__WEBDSH__.pod`, and the GitHub account through `globalThis.__WEBDSH__.githubSession` (`src/client/page-pod.ts`). Its Host half does nothing.
 
 ## Build and test
 

@@ -1,5 +1,5 @@
 /** The page's pod, as the WebDSH page shares it with its Client plugins: the one place this package reaches it. */
-import type { SharedPod } from '@webpodjs/webcode-sdk'
+import type { GitHubSession, SharedPod } from '@webpodjs/webcode-sdk'
 import type { CopyFs } from './collect.ts'
 
 /** What this package uses of the page's pod: its files, and its `share` (WebPod 0.8.0 and later) for WebCode. */
@@ -36,4 +36,14 @@ export async function shareablePod(): Promise<SharedPod | undefined> {
   const pod = await pagePod().catch((_noPod: unknown) => undefined)
   const share = pod?.share
   return typeof share === 'function' ? { share: options => share.call(pod, options) } : undefined
+}
+
+/**
+ * The page's GitHub sign-in (the GitHub plugin's account), for WebCode's tab on the pod: asked for each time that tab
+ * loads, from the page's vault (`globalThis.__WEBDSH__.githubSession`).
+ * @returns the account's session, or undefined where none is signed in (or the page has no such account).
+ */
+export async function pageGitHubSession(): Promise<GitHubSession | undefined> {
+  const shared = (globalThis as { __WEBDSH__?: { githubSession?: () => Promise<GitHubSession | undefined> } }).__WEBDSH__
+  return shared?.githubSession?.()
 }

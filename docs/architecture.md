@@ -78,4 +78,4 @@ The user's files reach the pod, and leave it, through the page, not the Host: [p
 
 ## The page's globals
 
-`globalThis.__WEBDSH__ = { pod }`: the pod (a promise of it), for WebDSH's own Client plugins (previews, ports, Open in WebCode, uploads and downloads).
+`globalThis.__WEBDSH__ = { pod, githubSession }`: the pod (a promise of it), for WebDSH's own Client plugins (previews, ports, Open in WebCode, uploads and downloads), and `githubSession()`, the GitHub plugin's account as a session (`src/github.ts`, read from the vault when called), which Open in WebCode hands to WebCode's tab on the pod. Scripts of the page's origin can use the vault anyway; nothing of the pod's can reach either.

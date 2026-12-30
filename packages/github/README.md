@@ -25,7 +25,7 @@ What is on the pod's disk is no secret: the helper script, the socket and git's 
 
 ## WebCode
 
-A WebCode opened on the page's pod (Open in WebCode) runs git in this pod, with this config: its Source Control pushes and pulls with the account while WebDSH's page (and its Host) runs. WebCode's own Accounts menu does not show the account yet: WebCode's attach page signs in to nothing.
+A WebCode opened on the page's pod (Open in WebCode) runs git in this pod, with this config: its Source Control pushes and pulls with the account while WebDSH's page (and its Host) runs. Open in WebCode also gives WebCode's tab the account as its GitHub session (`packages/open-in-webcode`), kept in that tab's memory: its Accounts menu and VS Code's GitHub extension have it.
 
 ## Configuration
 
