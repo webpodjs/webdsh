@@ -5,10 +5,11 @@ Another site can show WebDSH on its pages: in an iframe, on a pod of the site's 
 `@webdsh/sdk` (`sdk/`) does it in a few lines:
 
 ```js
-import { Pod } from "@webpodjs/sdk";
+import { bootPod } from "virtual:webpod";                         // WebPod's Vite plugin (or Pod.boot with its engine)
 import { embed, openOnPod, podOptions } from "@webdsh/sdk";
 
-const pod = await Pod.boot({ id: "my-app", ...podOptions() });   // podOptions(): what WebDSH needs of the pod
+// podOptions(): what WebDSH needs of the pod; guest "on-demand": Linux, which WebDSH boots when a command needs it
+const pod = await bootPod({ id: "my-app", guest: "on-demand", ...podOptions() });
 const dsh = await embed("dsh", {
   pod,                                                            // or a name: a pod of WebDSH's own
   github: () => mySession(),                                      // { accessToken, scopes, account: { id, label } }, or null
@@ -33,7 +34,7 @@ Each site has its partition of WebDSH, a host of its own: `<key>-dsh.webpod.top`
 
 ## What the page gives
 
-- **Its pod** (`pod`): shared with `WEBDSH_ALLOW` (files, processes, the network, host processes' trees, Linux). WebDSH adds its Host tree at `/opt/dsh`, starts the Host (`$HOME` `/root`, its port 7860 or the next free one) and boots Linux when a command needs it. The pod stays the page's: `destroy({ deleteStorage: true })` is `EINVAL` there. When the iframe goes, or the page revokes the share, the Host ends.
+- **Its pod** (`pod`): shared with `WEBDSH_ALLOW` (files, processes, the network, host processes' trees, Linux). WebDSH adds its Host tree at `/opt/dsh`, starts the Host (`$HOME` `/root`, its port 7860 or the next free one) and boots Linux when a command needs it, where the pod has one to boot (`guest: "on-demand"`; a host-only pod, `guest: false`, runs what host processes can). The pod stays the page's: `destroy({ deleteStorage: true })` is `EINVAL` there. When the iframe goes, or the page revokes the share, the Host ends.
 - **A GitHub account** (`github`): a session (`GitHubSession`), a function asked each time WebDSH loads, or `null` (no GitHub sign-in in WebDSH at all). WebDSH keeps it in memory only, as the GitHub plugin's account (`packages/github`): Settings, GitHub shows it, and git in the pod pushes with it through the credential helper. Signing out drops it and tells the page (`github.signout`); `setGitHub` gives another one (a rotated token). Undefined: WebDSH's own sign-in, in the site's partition.
 - **Credentials** (`credentials`): references by name (`DEEPSEEK_API_KEY`, ...), each a value or a function. WebDSH asks the page each time the Host needs one and keeps none; its screens show it as set and cannot change it.
 - **A profile** (`profile`): the DSH profile the Host boots (`name`, default `webdsh`), bundles stacked after WebDSH's own (`bundles`), and a patch layer (`patch`, cordis.patch.yml's YAML). The profile's manifest gets WebDSH's bundles first, the page's after them, and the patch as a bundle of its own, `webdsh-embed-config`, rewritten at each start; the user's own `cordis.patch.yml` in the profile still comes last, and bundles the user installed stay.

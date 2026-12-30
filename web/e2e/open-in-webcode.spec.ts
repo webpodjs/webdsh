@@ -122,6 +122,8 @@ test("refused: the action says why and opens a copy next", async ({ page, contex
 });
 
 test("signed in to GitHub: the account goes with the share to WebCode's attach page", async ({ page, context }) => {
+  // (the account goes into the vault through the page's own module, which only the dev server serves)
+  test.skip(!!process.env.WEBDSH_URL, "against the dev server only");
   // The stand-in says what it was given (the token only as whether it is the account's) in its refusal, which the
   // action shows as its title.
   await context.route(WEBCODE + "embed/attach.html?*", (route) => route.fulfill({

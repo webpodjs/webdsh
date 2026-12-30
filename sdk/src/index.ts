@@ -24,14 +24,16 @@ const DEFAULT_ORIGIN = "https://dsh.webpod.top";
 const READY_TIMEOUT = 30_000;
 
 /**
- * What a page that boots a pod for WebDSH passes to `Pod.boot`, merged into its own options: host processes (the
- * Host is WebPod's host node), Linux only when a command needs it, the pod handed out once host processes run, and
+ * What a page that boots a pod for WebDSH passes to `Pod.boot` (or WebPod's Vite plugin's `bootPod`), merged into
+ * its own options: host processes (the Host is WebPod's host node), the pod handed out once host processes run, and
  * git's remotes through WebDSH's CORS proxy at `origin` (which answers the execution origins its deployment lists).
+ * Linux is the page's to give: WebDSH boots it when a command needs it if the pod has one to boot (`guest:
+ * "on-demand"`, with its engine and image).
  */
-export function podOptions(options: { origin?: string } = {}): { hostExec: { node: true }; guest: "on-demand"; waitFor: "host"; network: { corsProxy: string; routes: { host: string; via: "cors-proxy" }[] } } {
+export function podOptions(options: { origin?: string } = {}): { hostExec: { node: true }; waitFor: "host"; network: { corsProxy: string; routes: { host: string; via: "cors-proxy" }[] } } {
 	const origin = new URL(options.origin ?? DEFAULT_ORIGIN).origin;
 	const hosts = ["github.com", "gitlab.com", "bitbucket.org"];
-	return { hostExec: { node: true }, guest: "on-demand", waitFor: "host", network: { corsProxy: origin + "/_proxy", routes: hosts.map((host) => ({ host, via: "cors-proxy" as const })) } };
+	return { hostExec: { node: true }, waitFor: "host", network: { corsProxy: origin + "/_proxy", routes: hosts.map((host) => ({ host, via: "cors-proxy" as const })) } };
 }
 
 /** A DSH plugin package to install into the profile: from npm, from a URL (a .tgz), or of files given here. */
