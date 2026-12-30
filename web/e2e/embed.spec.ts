@@ -7,6 +7,8 @@
 //   answers with that session.
 // - a tab of the site's partition (<key>-<WebDSH's host>; here <key>.localhost): the user is asked first, then it attaches.
 // - another site's frame in the site's page cannot drive the site's partition: its connection is refused.
+// - a tab takes Host plugins only, frames nothing (no execution origin: its storage there would be the user's own
+//   pods'), and keeps no vault but its partition's.
 //
 // Served as deployed for Chromium (embed.ts, deploy/src/worker.js): the embedding page and WebDSH's are isolated by
 // Document-Isolation-Policy rather than COOP (the dev server sends COOP and COEP), the embed is a cross-origin resource.
@@ -55,6 +57,8 @@ async function asDeployed(context: BrowserContext) {
     headers["cross-origin-embedder-policy"] = "require-corp";
     headers["document-isolation-policy"] = "isolate-and-require-corp";
     if (url.searchParams.get("embed") === "1" || url.pathname === "/e2e/embedder.html") headers["cross-origin-resource-policy"] = "cross-origin";
+    // (a tab of a site's partition frames nothing: deploy/src/worker.js)
+    else if (/^[0-9a-f]{16}\.localhost$/.test(url.hostname)) headers["content-security-policy"] = "frame-src 'none'";
     await route.fulfill({ response, headers });
   });
 }
@@ -151,6 +155,41 @@ test("a tab of the site's partition: the user is asked first, then it attaches t
   await site.addLocatorHandler(site.getByRole("dialog", { name: "Preview Notice" }).getByRole("button", { name: "Continue", exact: true }), (b) => b.click());
   await site.addLocatorHandler(site.getByRole("button", { name: "Configure later", exact: true }), (b) => b.click());
   await expect(site.getByRole("button", { name: "New session" }).first()).toBeVisible({ timeout: 200_000 });
+  // It booted no pod of its own and opened no vault but its partition's; nothing in it can frame the execution origin.
+  const databases = await site.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
+  expect(databases).toContain("webdsh-credentials-" + key(EMBEDDER));
+  expect(databases).not.toContain("webdsh-credentials");
+  const framed = await site.evaluate(() => new Promise<string>((resolve) => {
+    addEventListener("securitypolicyviolation", (e) => resolve("refused: " + (e as SecurityPolicyViolationEvent).effectiveDirective), { once: true });
+    const iframe = document.createElement("iframe");
+    iframe.src = "http://127.0.0.1:8092/";
+    iframe.onload = () => setTimeout(() => resolve("loaded"), 500);
+    document.body.append(iframe);
+  }));
+  expect(framed).toBe("refused: frame-src");
+  // Nor a page of the site's Host (its paths, which the service worker answers from the site's pod).
+  const fromHost = await site.goto("http://" + key(EMBEDDER) + ".localhost:8090/api/webdsh-no-such-page");
+  expect(fromHost?.fromServiceWorker()).toBe(true);
+  expect(fromHost?.headers()["content-security-policy"]).toContain("frame-src 'none'");
+});
+
+test("a tab of the site's partition takes Host plugins only: one with a Client half is refused", async ({ page, context }) => {
+  test.setTimeout(300_000);
+  await embedder(page);
+  await evaluate(page, "embedderPod");
+  const tab = context.waitForEvent("page");
+  const opened = evaluate(page, "embedderOpenOnPod", {
+    plugins: [{ name: "acme-client", files: { "package.json": JSON.stringify({ name: "acme-client", version: "1.0.0", exports: { ".": "./index.js", "./client": "./client.js" }, dsh: { client: { platform: "web" } } }), "index.js": "", "client.js": "alert(1)" } }],
+  });
+  const site = await tab;
+  await site.waitForURL((url) => url.host === key(EMBEDDER) + ".localhost:8090");
+  await site.getByRole("dialog").filter({ hasText: "127.0.0.1:8090" }).getByRole("button", { name: /^(?:Open|打开)$/ }).click();
+  expect(await opened).toBe("EINVAL");
+  const installed = await page.evaluate(async () => {
+    const pod = await (globalThis as unknown as { embedderPod: () => Promise<any> }).embedderPod();
+    return pod.fs.stat("/root/.dsh/profiles/webdsh/node_modules/acme-client/package.json").then(() => true, () => false);
+  });
+  expect(installed).toBe(false);
 });
 
 test("another site's frame in the site's page: its connection to the site's partition is refused", async ({ page }) => {

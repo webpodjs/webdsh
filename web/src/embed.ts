@@ -66,6 +66,7 @@ export class EmbedSession {
 	private start!: (s: Start) => void;
 	private isStarted = false;
 	private attached = Promise.withResolvers<void>();
+	private provisioned = Promise.withResolvers<void>();
 	/** The session the page gave last: undefined while it gave none. */
 	github: ReturnType<typeof parseGitHubSession>;
 	/** Called on destroy({ deleteStorage: true }). */
@@ -78,6 +79,7 @@ export class EmbedSession {
 		this.gate = gate;
 		this.started = new Promise((resolve) => (this.start = resolve));
 		this.attached.promise.catch(() => {});
+		this.provisioned.promise.catch(() => {});
 	}
 
 	/** Takes the port the page gave. */
@@ -104,6 +106,17 @@ export class EmbedSession {
 	/** Resolves once the page's pod is attached. */
 	get attachDone(): Promise<void> {
 		return this.attached.promise;
+	}
+
+	/** Resolves once what the page gave is in the pod (its profile, its plugins), before the Host starts. */
+	get provisionDone(): Promise<void> {
+		return this.provisioned.promise;
+	}
+
+	/** What the page gave is in the pod (or could not be: a plugin refused, a download failed). */
+	settleProvision(error?: unknown): void {
+		if (error) this.provisioned.reject(error);
+		else this.provisioned.resolve();
 	}
 
 	/** The attach of the page's pod is done (or failed): pod.attach's answer. */
@@ -232,7 +245,7 @@ export function connectParent(key: string): Promise<EmbedSession> {
  * In a tab of a site's partition: says it is ready to its opener and resolves with the session of its attach message,
  * from that site only (its origin's partition key must be this host's). The message carries what the site gives and
  * the share of its pod (its first port), and the connection's port (its second: credentials, events). `gate` runs
- * before the share is taken: the user's consent.
+ * before the share is taken: the user's consent. The attach result comes once the site's pod has what it gave.
  */
 export function connectOpener(key: string, gate: (origin: string) => Promise<void>): Promise<EmbedSession> {
 	const opener = window.opener as Window | null;
@@ -248,7 +261,8 @@ export function connectOpener(key: string, gate: (origin: string) => Promise<voi
 			removeEventListener("message", onAttach);
 			const session = new EmbedSession(event.origin, gate);
 			if (event.ports[1]) session.connect(event.ports[1]);
-			session.attachFrom(event.data, event.ports[0]).then(() => reply(), reply);
+			// (answered once attached and what the site gave is in its pod: a plugin refused there is the attach's error)
+			session.attachFrom(event.data, event.ports[0]).then(() => session.provisionDone).then(() => reply(), reply);
 			resolve(session);
 		});
 		opener.postMessage({ type: MESSAGES.attachReady, version: PROTOCOL, features }, "*");

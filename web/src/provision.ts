@@ -6,7 +6,7 @@
 import { importTar, type Pod } from "@webpodjs/sdk";
 import { EmbedError } from "../../sdk/src/protocol.ts";
 import profileTemplate from "../../packages/bundle/profile.json";
-import { EMBED_BUNDLE, matchesIntegrity, PACKAGE_NAME, sha, type Plugin, type Provision } from "./provisionConfig";
+import { EMBED_BUNDLE, hasClientHalf, matchesIntegrity, PACKAGE_NAME, sha, type Plugin, type Provision } from "./provisionConfig";
 
 export { parseProvision, type Provision } from "./provisionConfig";
 
@@ -58,8 +58,14 @@ async function download(pod: Pod, plugin: Extract<Plugin, { kind: "npm" | "url" 
 /** The marker of what was installed into a package's directory: the next start leaves the same one as it is. */
 const MARKER = ".webdsh-installed";
 
-/** Installs one plugin into `modules` (the profile's node_modules); returns its package name and version. */
-async function install(pod: Pod, modules: string, plugin: Plugin): Promise<{ name: string; version: string }> {
+/** A plugin with a Client half, where only Host halves may be given (a tab of a site's partition). */
+const clientRefused = (name: string) => new EmbedError(name + ": a plugin with a Client half (browser code) cannot be given to WebDSH in a tab of its own; a Host plugin can", "EINVAL");
+
+/**
+ * Installs one plugin into `modules` (the profile's node_modules); returns its package name and version. `hostOnly`:
+ * one with a Client half is refused (EINVAL), and not installed.
+ */
+async function install(pod: Pod, modules: string, plugin: Plugin, hostOnly: boolean): Promise<{ name: string; version: string }> {
 	const enc = new TextEncoder();
 	let id: string;
 	if (plugin.kind === "files") {
@@ -67,11 +73,21 @@ async function install(pod: Pod, modules: string, plugin: Plugin): Promise<{ nam
 		for (const path of Object.keys(plugin.files).sort()) parts.push(enc.encode("\0" + path + "\0"), typeof plugin.files[path] === "string" ? enc.encode(plugin.files[path] as string) : (plugin.files[path] as Uint8Array));
 		id = "files-" + (await sha("SHA-256", new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer())));
 	} else id = plugin.kind === "npm" ? plugin.name + "@" + plugin.version + (plugin.integrity ? " " + plugin.integrity : "") : plugin.url + (plugin.integrity ? " " + plugin.integrity : "");
+	if (plugin.kind === "files" && hostOnly) {
+		let pkg: Record<string, unknown>;
+		try {
+			const data = plugin.files["package.json"];
+			pkg = JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data));
+		} catch {
+			throw new EmbedError(plugin.name + ": its package.json is not JSON", "EINVAL");
+		}
+		if (hasClientHalf(pkg)) throw clientRefused(plugin.name);
+	}
 	if (plugin.kind !== "url") {
 		const dir = modules + "/" + plugin.name;
 		const installed = await pod.fs.readFile(dir + "/" + MARKER, "utf8").catch(() => undefined);
 		const pkg = await readJson(pod, dir + "/package.json");
-		if (installed === id && pkg?.name === plugin.name) return { name: pkg.name, version: String(pkg.version ?? "0.0.0") };
+		if (installed === id && pkg?.name === plugin.name && !(hostOnly && hasClientHalf(pkg))) return { name: pkg.name, version: String(pkg.version ?? "0.0.0") };
 	}
 	const staging = modules + "/.webdsh-staging-" + crypto.randomUUID();
 	await pod.fs.mkdir(staging, { recursive: true });
@@ -92,6 +108,7 @@ async function install(pod: Pod, modules: string, plugin: Plugin): Promise<{ nam
 		if (!pkg || typeof pkg.name !== "string" || !PACKAGE_NAME.test(pkg.name)) throw new EmbedError("a plugin without a package.json naming it", "EINVAL");
 		if (plugin.kind !== "url" && pkg.name !== plugin.name) throw new EmbedError(plugin.name + ": its package.json names " + pkg.name, "EINVAL");
 		if (pkg.name === EMBED_BUNDLE) throw new EmbedError(EMBED_BUNDLE + " is WebDSH's", "EINVAL");
+		if (hostOnly && hasClientHalf(pkg)) throw clientRefused(pkg.name);
 		if (plugin.kind === "url") {
 			const installed = await pod.fs.readFile(modules + "/" + pkg.name + "/" + MARKER, "utf8").catch(() => undefined);
 			if (installed === id) return { name: pkg.name, version: String(pkg.version ?? "0.0.0") };
@@ -110,15 +127,17 @@ async function install(pod: Pod, modules: string, plugin: Plugin): Promise<{ nam
 /**
  * Writes the provision into the pod: the profile's manifest (WebDSH's bundles first, the page's after them, each
  * once; what the user installed stays), its plugins and the page's patch bundle. Returns the profile's name.
+ * `hostOnly`: plugins with a Client half are refused (EINVAL): a tab of a site's partition runs none of the site's
+ * browser code.
  */
-export async function applyProvision(pod: Pod, home: string, provision: Provision, defaultProfile: string): Promise<string> {
+export async function applyProvision(pod: Pod, home: string, provision: Provision, defaultProfile: string, options: { hostOnly?: boolean } = {}): Promise<string> {
 	const name = provision.profile?.name ?? defaultProfile;
 	const dir = profileDirectory(home, name);
 	const modules = dir + "/node_modules";
 	await pod.fs.mkdir(modules, { recursive: true });
 	const installed: Record<string, string> = {};
 	for (const plugin of provision.plugins) {
-		const { name: pkg, version } = await install(pod, modules, plugin);
+		const { name: pkg, version } = await install(pod, modules, plugin, options.hostOnly === true);
 		installed[pkg] = version;
 	}
 	const patch = provision.profile?.patch;
