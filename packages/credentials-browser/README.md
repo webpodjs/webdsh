@@ -8,6 +8,8 @@ A DeepSeek Harness credentials provider (`ctx.credentials`) for a Host that runs
 
 DeepSeek Harness's own screens set the keys through the provider: its first-run dialog ("Add an API key to get started") and Settings, Models store the DeepSeek API key as `DEEPSEEK_API_KEY`, the reference the DeepSeek routes read. The first-run dialog shows only while no provider has a key: a key already in the vault, such as one stored by WebDSH's former sign-in panel under the same reference, is used as it is.
 
+- **Overlay** (`./page`, `CredentialOverlay`): values another site provides, over the vault, for a page embedded in that site's ([docs/embedding.md](../../docs/embedding.md)). A reference it provides is asked for each time the Host resolves it, and cannot be set or unset; a record it provides is kept in memory, with the Host's writes to it. The bridge serves an overlay as it serves the vault (`serveCredentials` takes either).
+
 ## Wiring
 
 ```ts

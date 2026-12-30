@@ -23,14 +23,30 @@ export function hasDocumentIsolation(headers) {
 }
 
 /**
+ * A host of a site's partition of WebDSH: its first label the site's partition key and WebDSH's,
+ * `<key>-dsh.webpod.top` (`<key>.localhost` on a loopback name), docs/embedding.md.
+ */
+const SITE_HOST = /^[0-9a-f]{16}(?:-[a-z0-9-]+\.|\.localhost$)/;
+
+/**
+ * How the page is asked for: WebDSH's own page; `embed`, in an iframe of another site's page (`?embed=1`);
+ * `site`, a tab of a site's partition, on that site's pod (its host).
+ */
+export function pageKind(url) {
+  const u = new URL(url);
+  if (SITE_HOST.test(u.hostname)) return "site";
+  return u.searchParams.get("embed") === "1" ? "embed" : "page";
+}
+
+/**
  * The page's Content Security Policy: its scripts and styles are its own (the web frontend's, the Host's plugin
  * bundles through the carrier) and the inline ones the Host's index injections add, and the web frontend compiles
  * code (eval: 'unsafe-eval'); its requests are its own (the Host's go through the pod, in its execution origin), and
  * GitHub's REST API (the GitHub plugin's repository list, read with the account's token); its
  * frames are the execution
- * origins (`origins`: EXEC_ORIGINS) and the previews; no site frames it.
+ * origins (`origins`: EXEC_ORIGINS) and the previews; no site frames it, but any site frames an embed (`framed`).
  */
-export function pageCsp(origins) {
+export function pageCsp(origins, framed = false) {
   return [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
@@ -43,7 +59,7 @@ export function pageCsp(origins) {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    framed ? "frame-ancestors *" : "frame-ancestors 'none'",
   ].join("; ");
 }
 
@@ -53,15 +69,20 @@ export function pageCsp(origins) {
  * page (COOP and COEP). There the page gets Document-Isolation-Policy, not COOP: "Open a copy in WebCode" hands files to
  * WebCode's tab, which must reach its opener (packages/open-in-webcode). Elsewhere it clones the folder's remote.
  * Not stored: WebKit then keeps no page in its back-forward cache, frozen with its pod open.
+ *
+ * An embed (`kind` "embed") is framed by any site, in pages that may be cross-origin isolated themselves (where its
+ * pod needs that, outside Chromium): no COOP (a frame has none), and a resource such a page may load
+ * (`Cross-Origin-Resource-Policy: cross-origin`, with COEP). A tab of a site's partition ("site") attaches to its
+ * opener's pod, which it must keep reaching: no COOP either; it boots no pod and needs no isolation.
  */
-export function pageHeaders(req, origins) {
+export function pageHeaders(req, origins, kind = "page") {
   const dip = hasDocumentIsolation(req.headers);
   return {
-    ...(dip ? { "Document-Isolation-Policy": "isolate-and-require-corp" } : { "Cross-Origin-Opener-Policy": "same-origin" }),
+    ...(dip ? { "Document-Isolation-Policy": "isolate-and-require-corp" } : kind === "page" ? { "Cross-Origin-Opener-Policy": "same-origin" } : {}),
     "Cross-Origin-Embedder-Policy": "require-corp",
-    "Cross-Origin-Resource-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": kind === "embed" ? "cross-origin" : "same-origin",
     "X-Content-Type-Options": "nosniff",
-    "Content-Security-Policy": pageCsp(origins),
+    "Content-Security-Policy": pageCsp(origins, kind === "embed"),
     "Cache-Control": "no-store",
     Vary: "Sec-CH-UA, Sec-CH-UA-Mobile, User-Agent",
   };
@@ -85,7 +106,7 @@ export default {
       const page = await env.ASSETS.fetch(new Request(new URL("/index.html", req.url), { method: req.method, headers: req.headers }));
       if (page.ok) {
         const headers = new Headers(page.headers);
-        for (const [k, v] of Object.entries(pageHeaders(req, originsOf(env.EXEC_ORIGINS)))) headers.set(k, v);
+        for (const [k, v] of Object.entries(pageHeaders(req, originsOf(env.EXEC_ORIGINS), pageKind(req.url)))) headers.set(k, v);
         return new Response(page.body, { status: page.status, headers });
       }
     }

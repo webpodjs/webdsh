@@ -52,7 +52,8 @@ function dshFrontend(): Plugin {
     name: "webdsh:frontend",
     configResolved(config) { outDir = resolve(config.root, config.build.outDir); },
     // After Vite's own transforms: these are the frontend's built files, not modules of this page.
-    transformIndexHtml: { order: "post", handler: (html) => html.replace("</head>", head.trim() + "\n  </head>") },
+    // (index.html's only: the tests' pages, e2e/*.html, are pages of their own)
+    transformIndexHtml: { order: "post", handler: (html, ctx) => (ctx.path === "/index.html" ? html.replace("</head>", head.trim() + "\n  </head>") : html) },
     configureServer(server) { server.middlewares.use(serveDir("/", FRONTEND, notIndex)); },
     configurePreviewServer(server) { server.middlewares.use(serveDir("/", FRONTEND, notIndex)); },
     closeBundle() { cpSync(FRONTEND, outDir, { recursive: true, filter: (src) => src !== join(FRONTEND, "index.html") }); },

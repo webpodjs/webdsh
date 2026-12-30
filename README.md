@@ -14,9 +14,10 @@ The page loads DSH's web Client (its released web frontend, unchanged) at once, 
 | `pack/` | `pack.mjs`: installs the release and packs it with `host/` into a read-only tree for host processes (chunked, gzipped) |
 | `host/` | what runs in the pod: `webdsh-host.mjs`, the Host launcher |
 | `packages/` | WebDSH's own DSH plugins (npm packages, `@webdsh/dsh-<name>`), packed into the Host tree's `node_modules` |
+| `sdk/` | `@webdsh/sdk`: for sites that embed WebDSH ([docs/embedding.md](docs/embedding.md)) |
 | `web/` | the page (a Vite app): the web frontend's files, the pod's boot, the Host's start and the Client's carrier to it |
 | `deploy/` | the site, dsh.webpod.top: a Cloudflare Worker with static assets ([deploy/README.md](deploy/README.md)) |
-| `docs/` | [architecture](docs/architecture.md) |
+| `docs/` | [architecture](docs/architecture.md), [embedding WebDSH](docs/embedding.md) |
 
 ## Quick start
 
@@ -24,6 +25,8 @@ The page loads DSH's web Client (its released web frontend, unchanged) at once, 
 node pack/pack.mjs                       # dist/dsh-pack (npm install of the release, once per version)
 cd web && npm install && npm run dev     # http://localhost:8090
 ```
+
+Another site can embed WebDSH, on its own pod or one of WebDSH's: [docs/embedding.md](docs/embedding.md).
 
 `?pod=<id>` picks the pod (default `webdsh`; on a deployment other than `dsh.webpod.top`, `webdsh-<its host's first label>`: deploy/README.md, "Storage"), `?profile=<name>` the DSH profile the Host boots (default `webdsh`).
 
@@ -66,6 +69,7 @@ The `chromium` project runs Chromium itself (`channel: "chromium"`), not its hea
 - **two tabs**: a second tab of the pod, opened while the first one runs, says that WebDSH is already open in another tab and starts no Host. Once the first tab closes, it reloads and boots. Skipped where the browser has no OPFS (Playwright's WebKit), since each tab's pod is then its own. In Firefox, the part after the reload is left out.
 - **conversation**, only with `DEEPSEEK_API_KEY` set: stores the key with the Client's first-run dialog and picks `/workspace` as the workspace. It then asks the agent to write and read back a file, serve it on a port, and call `open_preview`. It checks that the file is in the pod's workspace and that the Browser tab shows the page. The key is read from the environment only. It is typed into the dialog, never written to a file or a log.
 - **open-in-webcode**, only on a WebPod that shares its pods (0.8.0, or a checkout linked as above): the Session header's "Open in WebCode" on the page's pod. *refused*: WebCode's attach page (stood in for) refuses the pod, and the action then offers a copy. *signed in to GitHub*: with an account in the page's vault, the attach page (stood in for) is given it with the share. *attached*, only with `WEBDSH_E2E_WEBCODE` set to a local WebCode's origin (its `web/` dev server, built with `VITE_WEBCODE_ATTACH_ORIGINS=http://127.0.0.1:8090`), which answers for `https://code.webpod.top`: WebCode's workbench shows the Session's folder, its terminal writes into the page's pod, and the page's writes show in its explorer. These tests serve the page with `Document-Isolation-Policy` instead of COOP, as deployed for Chromium, and run on the full Chromium build (`channel: "chromium"`).
+- **embed**, Chromium only: a page of the dev server's other loopback name embeds WebDSH with the SDK (`e2e/embedder.html`). *own pod*: the iframe boots a pod of its own, and its vault is the embedding site's partition's. *the site's pod*: the Host runs in the embedding page's pod, with the profile, plugin, patch, credentials and GitHub session the page gives, and git's credential helper answers with that session until the page takes it back. *a tab*: `openOnPod` opens the site's partition (`<key>.localhost`), which asks the user before it attaches.
 - **github**: Settings, GitHub shows the account card, signed out, and git's global config in the pod names WebDSH's credential helper for `https://github.com`. Signing in shows a device code with its count-down, Copy code and open GitHub opens `github.com/login/device` (where github.com cannot be reached, the card says so), and the sign-in is cancelled. With an account put into the page's vault, the helper gives git its login and token, in DSH's sandbox (`landlock-run`) too, and nothing of the token is in the pod's files. Signing out removes it. *workspace entries*: signed out, the workspace list's Open a GitHub repository shows the account card first; the new Session's Add workspace lists Choose a folder of the pod, Clone from GitHub (the same dialog) and the imports, and Choose a folder of the pod opens the folder dialog.
 - **editor**: Settings' "Open configuration file" closes Settings and opens the profile's `cordis.patch.yml` in an editor tab of the right Sidebar; a line typed there and saved is in the pod's file. `xdg-open` in the pod (`~/.webdsh/bin/xdg-open`) opens another file there, a change made to it elsewhere shows in the tab, and a missing file or a URL gets xdg-open's exit codes (2, 3).
 - **full access**: a new Session's permission is `danger-full-access` (its projection cache in `/root/.dsh`), and the composer has no permission picker.
