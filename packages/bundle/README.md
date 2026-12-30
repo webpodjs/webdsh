@@ -1,6 +1,6 @@
 # @webdsh/dsh-bundle
 
-The DeepSeek Harness bundle that adapts the `web` profile to a Host running inside a browser pod. The webdsh profile stacks it after `dsh-base` and `dsh-web-app`. It also mounts WebDSH's own plugins (`@webdsh/dsh-preview`, `@webdsh/dsh-open-in-webcode`) as rows of its own, which it depends on: DSH leaves a profile's bundle packages out of what its rows can import, so a plugin listed as a bundle of the profile would not load.
+The DeepSeek Harness bundle that adapts the `web` profile to a Host running inside a browser pod. The webdsh profile stacks it after `dsh-base` and `dsh-web-app`. It also mounts WebDSH's own plugins (`@webdsh/dsh-preview`, `@webdsh/dsh-open-in-webcode`, `@webdsh/dsh-webpod-context`) as rows of its own, which it depends on: DSH leaves a profile's bundle packages out of what its rows can import, so a plugin listed as a bundle of the profile would not load.
 
 [`profile.json`](profile.json) is that manifest; the page writes it to `$DSH_HOME/profiles/webdsh/package.json` the first time, before it starts the Host with `--profile webdsh`. From then on the profile directory is the Host's own: a later change of `profile.json` reaches only new pods. The bundle and `@webdsh/dsh-credentials-browser` must resolve from the DeepSeek Harness installation (its `node_modules`), as the shipped bundles do.
 
@@ -15,6 +15,7 @@ The DeepSeek Harness bundle that adapts the `web` profile to a Host running insi
 | `workspace-controller` | `documentsDirectory: /workspace` | The first start's default workspace is `<Documents>/deepseek-harness/default-workspace`. On Linux the Host asks `xdg-user-dir` for `<Documents>`, which in a pod answers `$HOME`, and the Host refuses that: the Client said "Unable to create default workspace". It is now `/workspace/deepseek-harness/default-workspace`, in the pod's persistent workspace |
 | `typert-gateway` | `websocketHeartbeatIntervalMs: 10000` | The gateway drops a WebSocket peer that is silent for two heartbeat intervals. The page's WebSocket to the pod answers pings in JavaScript on its main thread, through the pod's Workers, so a stall of more than about 4 s at the default 2 s (a long task, the Host busy as the Client starts) dropped the connection and the Client showed Reconnecting. With 10 s, a peer is dropped after 20 s of silence |
 | `webdsh-preview`, `webdsh-open-in-webcode` | inserted | WebDSH's previews and "Open in WebCode" ([preview](../preview), [open-in-webcode](../open-in-webcode)) |
+| `webdsh-webpod-context` | inserted | What the agent should know of the pod it runs in, and the WebPod skills in `/workspace/.webdsh/skills` ([webpod-context](../webpod-context)) |
 
 Rate-limit retries need no change: the DeepSeek API sends no `Access-Control-Expose-Headers`, so a browser cannot read `Retry-After`, and the DeepSeek route then falls back to its own `retryPolicy` (bounded exponential backoff with jitter; `llm-deepseek` settings `retryPolicy.backoff` changes it).
 

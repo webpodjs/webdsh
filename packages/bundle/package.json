@@ -21,7 +21,8 @@
   "dependencies": {
     "@webdsh/dsh-credentials-browser": "0.1.0",
     "@webdsh/dsh-open-in-webcode": "0.1.0",
-    "@webdsh/dsh-preview": "0.1.0"
+    "@webdsh/dsh-preview": "0.1.0",
+    "@webdsh/dsh-webpod-context": "0.1.0"
   },
   "scripts": {
     "smoke": "node test/boot-smoke.mjs"
