@@ -7,6 +7,7 @@
 //   answers with that session.
 // - a tab of the site's partition (<key>-<WebDSH's host>; here <key>.localhost): the user is asked first, then it attaches.
 // - another site's frame in the site's page cannot drive the site's partition: its connection is refused.
+// - in a page whose top level is of WebDSH's own site (webpod.top's), an embed does not start.
 // - a tab takes Host plugins only, frames nothing (no execution origin: its storage there would be the user's own
 //   pods'), and keeps no vault but its partition's.
 //
@@ -204,5 +205,22 @@ test("another site's frame in the site's page: its connection to the site's part
   const foreign = page.frames().find((f) => new URL(f.url()).host === "x.localhost:8090")!;
   await foreign.waitForFunction(() => typeof (globalThis as Record<string, unknown>).embedderForeignConnect === "function");
   const answer = await foreign.evaluate((src) => (globalThis as unknown as { embedderForeignConnect: (s: string) => Promise<string> }).embedderForeignConnect(src), "http://" + key(EMBEDDER) + ".localhost:8090/?embed=1&provision=1");
+  expect(answer).toBe("EACCES");
+});
+
+test("in a page whose top level is of WebDSH's own site, an embed does not start", async ({ page }) => {
+  await asDeployed(page.context());
+  // (the top level: a host of the partition's own site, top.<key>.localhost as <key>-dsh.webpod.top's is webpod.top;
+  // in it, the embedding site's page, whose embed is that partition)
+  await page.goto("http://top." + key(EMBEDDER) + ".localhost:8090/e2e/embedder.html");
+  await page.evaluate((src) => new Promise<void>((resolve) => {
+    const iframe = document.createElement("iframe");
+    iframe.src = src;
+    iframe.onload = () => resolve();
+    document.body.append(iframe);
+  }), EMBEDDER + "/e2e/embedder.html?dsh=" + encodeURIComponent(DSH));
+  const site = page.frames().find((f) => f.url().startsWith(EMBEDDER))!;
+  await site.waitForFunction(() => typeof (globalThis as Record<string, unknown>).embedWebDSH === "function");
+  const answer = await site.evaluate(() => (globalThis as unknown as { embedWebDSH: (g: unknown) => Promise<unknown> }).embedWebDSH({}).then(() => "started", (e: { code?: string }) => e.code ?? String(e)));
   expect(answer).toBe("EACCES");
 });

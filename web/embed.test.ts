@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { pageMode, partitionOfHost } from "./src/embedMode.ts";
+import { pageMode, partitionOfHost, topIsOwnSite } from "./src/embedMode.ts";
 import { embedPodId } from "./src/podId.ts";
 import { hasClientHalf, matchesIntegrity, parseProvision } from "./src/provisionConfig.ts";
 
@@ -77,4 +77,18 @@ test("hasClientHalf: dsh.client, or a ./client export", () => {
 	assert.equal(hasClientHalf({ name: "x", exports: { "./client/index.js": "./c.js" } }), true);
 	assert.equal(hasClientHalf({ name: "x", dsh: { bundle: { patch: "./p.yml" } }, exports: { ".": "./lib/index.js" } }), false);
 	assert.equal(hasClientHalf({ name: "x", exports: "./lib/index.js" }), false);
+});
+
+test("topIsOwnSite: a top-level page of the frame's own site (webpod.top's), by ancestorOrigins' last origin", () => {
+	const host = K + "-dsh.webpod.top";
+	assert.equal(topIsOwnSite(host, ["https://webpod.top"]), true);
+	assert.equal(topIsOwnSite(host, ["https://app.example", "https://code.webpod.top"]), true);
+	assert.equal(topIsOwnSite(host, ["https://evil.example", "https://dsh.webpod.top"]), true);
+	assert.equal(topIsOwnSite(host, ["https://code.webpod.top", "https://app.example"]), false);
+	assert.equal(topIsOwnSite(host, ["https://webpod.top.example"]), false);
+	assert.equal(topIsOwnSite(host, ["https://app.example"]), false);
+	// (Firefox: no ancestorOrigins)
+	assert.equal(topIsOwnSite(host, undefined), false);
+	assert.equal(topIsOwnSite(host, []), false);
+	assert.equal(topIsOwnSite(K + ".localhost", ["http://127.0.0.1:8090"]), false);
 });
