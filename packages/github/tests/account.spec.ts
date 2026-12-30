@@ -61,7 +61,7 @@ describe('the GitHub account', () => {
     const waiting = source.snapshot()
     expect(waiting.operation).toMatchObject({ id, kind: 'connect', phase: 'waiting-user', cancellable: true, authorizationUrl: 'https://github.com/login/device' })
     expect(waiting.account.code).toBe('ABCD-1234')
-    expect(present(waiting)).toMatchObject({ phase: 'connecting', status: { en: 'Enter the code ABCD-1234 on GitHub' } })
+    expect(present(waiting)).toMatchObject({ phase: 'connecting', status: { en: 'Enter the code on GitHub' }, detail: { en: 'ABCD-1234' } })
     release()
     await settled(source)
     expect(source.snapshot()).toMatchObject({ account: { state: 'signed-in', login: 'octo', verified: true }, result: { id, kind: 'connect', outcome: 'succeeded' } })
