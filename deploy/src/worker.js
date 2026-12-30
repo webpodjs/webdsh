@@ -22,8 +22,11 @@ export function hasDocumentIsolation(headers) {
   return Number(major) >= DIP_CHROMIUM;
 }
 
-/** A host of a site's partition of WebDSH: `<the site's partition key>.site.<WebDSH's host>` (docs/embedding.md). */
-const SITE_HOST = /^[0-9a-f]{16}\.site\./;
+/**
+ * A host of a site's partition of WebDSH: its first label the site's partition key and WebDSH's,
+ * `<key>-dsh.webpod.top` (`<key>.localhost` on a loopback name), docs/embedding.md.
+ */
+const SITE_HOST = /^[0-9a-f]{16}(?:-[a-z0-9-]+\.|\.localhost$)/;
 
 /**
  * How the page is asked for: WebDSH's own page; `embed`, in an iframe of another site's page (`?embed=1`);

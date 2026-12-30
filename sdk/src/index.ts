@@ -379,7 +379,7 @@ export async function embed(element: HTMLElement | string, options: EmbedOptions
 
 /**
  * Opens WebDSH in a tab of its own on `pod`, a pod of this page, shared with `WEBDSH_ALLOW`. The tab is this site's
- * partition of WebDSH (`<key>.site.<WebDSH's host>`: its own storage, apart from the user's WebDSH and other sites'),
+ * partition of WebDSH (`<key>-dsh.webpod.top`: its own storage, apart from the user's WebDSH and other sites'),
  * which asks the user once before it attaches. Call it on a click (browsers open tabs on a user's gesture), from a page
  * whose Cross-Origin-Opener-Policy keeps its opener for the tab (not `same-origin`; in Chromium,
  * Document-Isolation-Policy isolates a page and keeps it). Resolves once WebDSH has attached; when the tab loads again,

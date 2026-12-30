@@ -67,10 +67,12 @@ test("pageKind: a site's partition by its host, an embed by ?embed=1", () => {
   assert.equal(pageKind("https://dsh.webpod.top/"), "page");
   assert.equal(pageKind("https://dsh.webpod.top/?embed=0"), "page");
   assert.equal(pageKind("https://dsh.webpod.top/?embed=1&attach=1"), "embed");
-  assert.equal(pageKind("https://0123456789abcdef.site.dsh.webpod.top/?attach=1"), "site");
-  assert.equal(pageKind("https://0123456789ABCDEF.site.dsh.webpod.top/"), "site");
-  assert.equal(pageKind("https://0123456789abcde.site.dsh.webpod.top/"), "page");
-  assert.equal(pageKind("https://x0123456789abcdef.site.dsh.webpod.top/"), "page");
+  assert.equal(pageKind("https://0123456789abcdef-dsh.webpod.top/?attach=1"), "site");
+  assert.equal(pageKind("https://0123456789ABCDEF-dsh-staging.webpod.top/"), "site");
+  assert.equal(pageKind("http://0123456789abcdef.localhost:8788/"), "site");
+  assert.equal(pageKind("https://0123456789abcde-dsh.webpod.top/"), "page");
+  assert.equal(pageKind("https://0123456789abcdef.dsh.webpod.top/"), "page");
+  assert.equal(pageKind("https://x0123456789abcdef-dsh.webpod.top/"), "page");
 });
 
 test("an embed: framed by any site, no COOP, a cross-origin resource under COEP", async () => {
@@ -88,7 +90,7 @@ test("an embed: framed by any site, no COOP, a cross-origin resource under COEP"
 
 test("a tab of a site's partition: no COOP (it keeps its opener), never framed", async () => {
   for (const ua of [CHROME, SAFARI, FIREFOX]) {
-    const r = await get("/?attach=1", { "User-Agent": ua }, "GET", "0123456789abcdef.site.dsh.webpod.top");
+    const r = await get("/?attach=1", { "User-Agent": ua }, "GET", "0123456789abcdef-dsh.webpod.top");
     assert.equal(r.status, 200);
     assert.equal(r.headers.get("Cross-Origin-Opener-Policy"), null, ua);
     assert.equal(r.headers.get("Cross-Origin-Resource-Policy"), "same-origin");

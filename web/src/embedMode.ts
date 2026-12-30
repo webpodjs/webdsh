@@ -7,8 +7,11 @@ export type Mode =
 	| { readonly kind: "embed"; readonly embedder: string; readonly attach: boolean; readonly provision: boolean }
 	| { readonly kind: "site"; readonly key: string };
 
-/** `<key>.site.` at the start of a host: a site's partition of WebDSH. */
-const SITE_HOST = /^([0-9a-f]{16})\.site\./;
+/**
+ * A host of a site's partition of WebDSH: its first label the site's key and WebDSH's (`<key>-dsh.webpod.top`), or, on
+ * a loopback name, the key's (`<key>.localhost`): sdk/'s partitionOrigin.
+ */
+const SITE_HOST = /^([0-9a-f]{16})(?:-[a-z0-9-]+\.|\.localhost$)/;
 
 /**
  * The page's mode, by its host and URL: a site's partition by its host; an iframe with ?embed=1 (?attach=1: on the

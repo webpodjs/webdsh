@@ -80,10 +80,16 @@ export async function partitionKey(origin: string): Promise<string> {
 export const PARTITION_KEY = /^[0-9a-f]{16}$/;
 
 /**
- * The origin of a site's partition of WebDSH at `origin`: `<key>.site.<origin's host>`, on the same scheme and port.
+ * The origin of a site's partition of WebDSH at `origin`: its host's first label prefixed with the key,
+ * `<key>-dsh.webpod.top` for `dsh.webpod.top` (one level of subdomains, as a wildcard certificate covers); on a
+ * loopback name, `<key>.localhost`. On the same scheme and port. None for an IP address or a host of one label.
  */
 export function partitionOrigin(origin: string, key: string): string {
 	if (!PARTITION_KEY.test(key)) throw new EmbedError("not a partition key: " + key, "EINVAL");
 	const url = new URL(origin);
-	return url.protocol + "//" + key + ".site." + url.host;
+	const host = url.hostname.toLowerCase();
+	const port = url.port ? ":" + url.port : "";
+	if (host === "localhost" || host.endsWith(".localhost")) return url.protocol + "//" + key + ".localhost" + port;
+	if (/^[\d.]+$/.test(host) || host.includes(":") || !host.includes(".")) throw new EmbedError("no partitions on " + host + ": a host name of two labels or more", "EINVAL");
+	return url.protocol + "//" + key + "-" + host + port;
 }

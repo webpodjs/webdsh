@@ -12,7 +12,7 @@ dsh.on("ready", () => console.log("ready"));
 ```
 
 - `embed(element, options)`: an iframe in the element's place; resolves once WebDSH is connected and has what it was given (`dsh.ready`: the Client is up). `options`: `pod` (a pod of the page's, or a name of one of WebDSH's own in this site's partition), `github`, `credentials`, `profile`, `plugins`, `origin` (default `https://dsh.webpod.top`), `width`, `height`.
-- `openOnPod(pod, options)`: WebDSH in a tab of its own, this site's partition (`<key>.site.dsh.webpod.top`), which asks the user once. Call it on a click, from a page that keeps its opener (Chromium).
+- `openOnPod(pod, options)`: WebDSH in a tab of its own, this site's partition (`<key>-dsh.webpod.top`), which asks the user once. Call it on a click, from a page that keeps its opener (Chromium).
 - `podOptions()`, `WEBDSH_ALLOW`: what WebDSH needs of a pod and of its share.
 - `partitionKey(origin)`, `parseGitHubSession(value)`, `EmbedError` (`code`: `EINVAL`, `ENOSYS`, `EACCES`, `EPERM`, ...).
 

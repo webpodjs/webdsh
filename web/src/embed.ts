@@ -1,5 +1,5 @@
 // WebDSH embedded in another site's page (docs/embedding.md): in an iframe of it (?embed=1), or in a tab it opened, on
-// that site's partition of WebDSH (<key>.site.<WebDSH's host>). The page that embeds WebDSH drives it over a
+// that site's partition of WebDSH (<key>-dsh.webpod.top). The page that embeds WebDSH drives it over a
 // MessagePort: what it gives (its pod, a GitHub session, a profile, plugins, credentials), and what WebDSH tells it.
 // Everything WebDSH keeps there is that site's: its own pods and credentials are named after the site's partition key.
 import { EmbedError, FEATURES, MESSAGES, parseGitHubSession, partitionKey, PROTOCOL } from "../../sdk/src/protocol.ts";

@@ -27,7 +27,7 @@ button.onclick = () => openOnPod(pod, { github: mySession });     // WebDSH in a
 |---|---|---|---|
 | `embed(element, { pod })` | in an iframe (`/?embed=1&attach=1`) | the page's: a share of it (`pod.share()`, WebPod 0.8), the Host a host process there | none needed in the iframe: the pod runs in the page |
 | `embed(element)` (`pod`: a name, or none) | in an iframe (`/?embed=1&provision=1`) | WebDSH's own, `embed-<the site's partition key>-<name>`, in the site's partition | Chromium: none needed (Document-Isolation-Policy); elsewhere the page sends COOP and COEP, as for WebCode's embed |
-| `openOnPod(pod)` | in a tab of the site's partition, `https://<key>.site.dsh.webpod.top` | the page's, shared | Chromium only: the page keeps its opener (no `Cross-Origin-Opener-Policy: same-origin`) |
+| `openOnPod(pod)` | in a tab of the site's partition, `https://<key>-dsh.webpod.top` | the page's, shared | Chromium only: the page keeps its opener (no `Cross-Origin-Opener-Policy: same-origin`) |
 
 A plain `<iframe src="https://dsh.webpod.top/?embed=1">`, without the SDK, starts at once on a pod of its own in the site's partition.
 
@@ -44,7 +44,7 @@ The page's start waits for what it gives: the iframe takes `config.apply` and `g
 ## Sites apart
 
 - **In an iframe** the browser keeps a frame's storage by the top-level site (Chrome, Firefox and Safari do by default): WebDSH's IndexedDB, Cache, service worker and its pods in the execution origin are that site's partition, apart from the user's WebDSH and from other sites'. On top of that, WebDSH names what it keeps after the site's **partition key**, the first 16 hex digits of the SHA-256 of its origin (`partitionKey`): its pods (`embed-<key>-<name>`) and its credential vault (`webdsh-credentials-<key>`). So even where the user turned partitioning off, an embed never opens the user's own pod or vault, or another site's. The embedding site is the top-level page's origin (`location.ancestorOrigins`), else the parent's (`document.referrer`).
-- **A tab** is a top-level page, which the browser does not partition: each site gets a subdomain of its own, `<key>.site.dsh.webpod.top`, a separate origin for every storage the browser has. The tab takes the attach message only from the origin whose key is its host's, and asks the user, once for that site, before it attaches: `<site> wants to open WebDSH on its pod`. A no is `EPERM`.
+- **A tab** is a top-level page, which the browser does not partition: each site gets a host of its own, `<key>-dsh.webpod.top` (`<key>-dsh-staging.webpod.top` on staging, `<key>.localhost` on a dev server of `localhost`; sdk/'s `partitionOrigin`), a separate origin for every storage the browser has. The tab takes the attach message only from the origin whose key is its host's, and asks the user, once for that site, before it attaches: `<site> wants to open WebDSH on its pod`. A no is `EPERM`.
 - **The channel**: the iframe takes its port from `window.parent` only, the tab from `window.opener`; the page posts to WebDSH's origin only. What comes from the page is checked (`EINVAL` otherwise): the GitHub session's form, package and profile names, plugin paths, sizes.
 
 ## Whom WebDSH trusts there

@@ -17,9 +17,12 @@ test("partitionKey: the first 16 hex digits of the origin's SHA-256", async () =
 	assert.match(await partitionKey(""), /^[0-9a-f]{16}$/);
 });
 
-test("partitionOrigin: <key>.site.<host>, same scheme and port", () => {
-	assert.equal(partitionOrigin("https://dsh.webpod.top", "0123456789abcdef"), "https://0123456789abcdef.site.dsh.webpod.top");
-	assert.equal(partitionOrigin("http://localhost:8090/", "0123456789abcdef"), "http://0123456789abcdef.site.localhost:8090");
+test("partitionOrigin: <key>-<host>, <key>.localhost on a loopback name; same scheme and port", () => {
+	assert.equal(partitionOrigin("https://dsh.webpod.top", "0123456789abcdef"), "https://0123456789abcdef-dsh.webpod.top");
+	assert.equal(partitionOrigin("https://dsh-staging.webpod.top/", "0123456789abcdef"), "https://0123456789abcdef-dsh-staging.webpod.top");
+	assert.equal(partitionOrigin("http://localhost:8090/", "0123456789abcdef"), "http://0123456789abcdef.localhost:8090");
+	assert.equal(partitionOrigin("http://app.localhost:8090/", "0123456789abcdef"), "http://0123456789abcdef.localhost:8090");
+	for (const o of ["http://127.0.0.1:8090", "http://[::1]:8090", "http://intranet"]) assert.throws(() => partitionOrigin(o, "0123456789abcdef"), EmbedError, o);
 	assert.throws(() => partitionOrigin("https://dsh.webpod.top", "nope"), EmbedError);
 	assert.throws(() => partitionOrigin("https://dsh.webpod.top", "0123456789ABCDEF"), EmbedError);
 });

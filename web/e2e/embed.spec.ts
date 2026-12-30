@@ -5,7 +5,7 @@
 // - the site's pod: the Host runs in the embedding page's pod (a share), with the profile, the plugins (one from npm:
 //   needs the network), the patch, the credentials and the GitHub session the page gives; git's credential helper
 //   answers with that session.
-// - a tab of the site's partition (<key>.site.<WebDSH's host>): the user is asked first, then it attaches.
+// - a tab of the site's partition (<key>-<WebDSH's host>; here <key>.localhost): the user is asked first, then it attaches.
 //
 // Served as deployed for Chromium (embed.ts, deploy/src/worker.js): the embedding page and WebDSH's are isolated by
 // Document-Isolation-Policy rather than COOP (the dev server sends COOP and COEP), the embed is a cross-origin resource.
@@ -35,7 +35,7 @@ test.afterEach(async ({}, info) => {
 /** The pages as deployed for Chromium: Document-Isolation-Policy, no COOP; the embed a cross-origin resource. */
 async function asDeployed(context: BrowserContext) {
   await context.route((url) => url.port === "8090" && (url.pathname === "/" || url.pathname === "/e2e/embedder.html"), async (route) => {
-    // (a site's partition, <key>.site.localhost, which the browser takes for a loopback name and Node does not)
+    // (a site's partition, <key>.localhost, which the browser takes for a loopback name and Node does not)
     const url = new URL(route.request().url());
     const response = await route.fetch(url.hostname.endsWith(".localhost") ? { url: url.href.replace(url.host, "localhost:8090") } : {});
     const headers = { ...response.headers() };
@@ -130,7 +130,7 @@ test("a tab of the site's partition: the user is asked first, then it attaches t
   const opened = evaluate(page, "embedderOpenOnPod", {});
   const site = await tab;
   // (the tab opens blank, at the click, then goes to the partition once its key is known)
-  await site.waitForURL((url) => url.host === key(EMBEDDER) + ".site.localhost:8090");
+  await site.waitForURL((url) => url.host === key(EMBEDDER) + ".localhost:8090");
   const ask = site.getByRole("dialog").filter({ hasText: "127.0.0.1:8090" });
   await expect(ask).toBeVisible({ timeout: 60_000 });
   await ask.getByRole("button", { name: /^(?:Open|打开)$/ }).click();
