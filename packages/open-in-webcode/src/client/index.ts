@@ -44,8 +44,10 @@ export function apply(ctx: Context): void {
     openOnPod: async (folder: string) => {
       const p = await pod
       if (p === undefined) throw new Error('this page cannot share its pod')
-      // The GitHub account goes to WebCode's origin only, which keeps it in that tab's memory.
-      await openOnPod({ folder }, p, { origin: WEBCODE_ORIGIN, github: pageGitHubSession })
+      // The GitHub account goes to WebCode's origin only, which keeps it in that tab's memory. On WebCode's own origin
+      // (`shared`, which takes this page's origin as its deployment lists it): the user's own WebCode, its settings
+      // and extensions, as before WebCode 0.7.0's sites' partitions.
+      await openOnPod({ folder }, p, { origin: WEBCODE_ORIGIN, github: pageGitHubSession, partition: 'shared' })
     },
     now: () => performance.now(),
   }

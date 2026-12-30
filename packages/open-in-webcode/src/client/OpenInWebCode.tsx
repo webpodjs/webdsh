@@ -8,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { Project } from '@webpodjs/webcode-sdk'
 import { copyFolder, originRepository, type CopyFs } from './collect.ts'
+import { shareFailure } from './share.ts'
 import type {} from './locales.ts'
 import css from './OpenInWebCode.module.css'
 
@@ -86,7 +87,10 @@ export function OpenInWebCode(props: OpenInWebCodeProps): ReactNode {
         await openOnPod(cwd)
         setState({ phase: 'idle' })
       } catch (error) {
-        setShareFailed(reason(error))
+        const failure = shareFailure(error)
+        const why = failure.key === undefined ? reason(error) : t(failure.key)
+        if (failure.again) { setState({ phase: 'failed', reason: why }); return }
+        setShareFailed(why)
         setState({ phase: 'idle' })
       }
       return
