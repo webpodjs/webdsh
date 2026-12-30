@@ -1,0 +1,61 @@
+{
+  "name": "@webdsh/dsh-github",
+  "description": "GitHub sign-in for WebDSH: the account on the Plugins page and in Settings, git's credentials and identity in the pod",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-connector-account",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.client.json && tsc -p tsconfig.host.json"
+  },
+  "license": "Apache-2.0",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": ">=4.0.5 <5",
+    "@deepseek-ai/dsh-credentials": ">=0.2.1-rc.1",
+    "@deepseek-ai/schemastery": ">=3.18.5 <4"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.3.0",
+    "@deepseek-ai/dsh-client-locale": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-connector-account": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-settings": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-slots": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-credentials": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-package-manifest": "0.4.0-rc.2",
+    "@deepseek-ai/schemastery": "~3.21.0",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19.3.0",
+    "lightningcss": "^1.30.0",
+    "react": "^19",
+    "react-dom": "^19.3.1",
+    "tsdown": "^0.15.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

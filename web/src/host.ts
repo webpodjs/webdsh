@@ -63,7 +63,8 @@ export async function startHost(pod: Pod, manifest: TreeManifest, profile = DEFA
 	const t0 = performance.now();
 	const [credentials] = await Promise.all([vault, initProfile(pod, profile)]);
 	// Its credentials come from the page's vault over its IPC channel (credentials.ts), so the Host has one.
-	const p = pod.spawn("node", [manifest.prefix + "/webdsh-host.mjs", "--profile", profile, "--port", String(HOST_PORT)], { cwd: "/workspace", env: { HOME: HOST_HOME }, ipc: true });
+	// WEBDSH_ORIGIN: the page's site, whose /_auth/github the GitHub sign-in uses (packages/github).
+	const p = pod.spawn("node", [manifest.prefix + "/webdsh-host.mjs", "--profile", profile, "--port", String(HOST_PORT)], { cwd: "/workspace", env: { HOME: HOST_HOME, WEBDSH_ORIGIN: location.origin }, ipc: true });
 	if (!p.ipc) {
 		void p.kill("SIGKILL");
 		throw new Error("the Host has no IPC channel: it did not start as a host process");

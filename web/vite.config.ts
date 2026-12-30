@@ -4,6 +4,9 @@ import { dirname, extname, join, resolve, sep } from "node:path";
 import type { Connect, Plugin } from "vite";
 import { defineConfig } from "vite";
 import webpod from "@webpodjs/vite-plugin";
+import { DEFAULT_GITHUB_CLIENT_ID, handleGitHubAuth } from "../deploy/src/auth.js";
+import { handleCorsProxy } from "../deploy/src/proxy/cors-proxy.js";
+import { gitRequests, hostsOf } from "../deploy/src/proxy/git.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const WEBPOD = resolve(import.meta.dirname, ".webpod");
@@ -72,6 +75,55 @@ function dshTree(): Plugin {
   };
 }
 
+/**
+ * The pod's CORS proxy under /_proxy (git's smart HTTP) and GitHub's device code flow under /_auth/github, as the
+ * site's Worker serves them (deploy/src/): for the dev execution origin (port + 2 of the other loopback name;
+ * WEBDSH_PROXY_ORIGINS replaces it, WEBDSH_PROXY_GIT_HOSTS the git hosts), with WebCode's OAuth app
+ * (WEBDSH_GITHUB_CLIENT_ID replaces its client id).
+ */
+function siteRoutes(): Plugin {
+  let origins: string[] = [];
+  const originsOf = (port: number | undefined) => process.env.WEBDSH_PROXY_ORIGINS
+    ? process.env.WEBDSH_PROXY_ORIGINS.split(/[\s,]+/).filter(Boolean)
+    : ["localhost", "127.0.0.1"].map((h) => "http://" + h + ":" + ((port ?? 8090) + 2));
+  const middleware: Connect.NextHandleFunction = (req, res, next) => {
+    const url = req.url ?? "";
+    if (!url.startsWith("/_proxy/") && !url.startsWith("/_auth/")) return next();
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", async () => {
+      try {
+        const headers = new Headers();
+        for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
+        const method = req.method ?? "GET";
+        const request = new Request("http://" + (req.headers.host ?? "localhost") + url, { method, headers, body: method === "POST" ? Buffer.concat(chunks) : undefined });
+        const response = (url.startsWith("/_proxy/")
+          ? await handleCorsProxy(request, { kinds: [gitRequests(hostsOf(process.env.WEBDSH_PROXY_GIT_HOSTS))], origins })
+          : await handleGitHubAuth(request, { clientId: process.env.WEBDSH_GITHUB_CLIENT_ID ?? DEFAULT_GITHUB_CLIENT_ID })) ?? new Response("not found\n", { status: 404 });
+        // (read whole before the status goes out: an upstream that drops the connection midway is a 502)
+        let data: Buffer;
+        try {
+          data = Buffer.from(await response.arrayBuffer());
+        } catch {
+          res.statusCode = 502;
+          res.end("upstream failed\n");
+          return;
+        }
+        res.statusCode = response.status;
+        response.headers.forEach((v, k) => res.setHeader(k, v));
+        res.end(data);
+      } catch (e) {
+        next(e);
+      }
+    });
+  };
+  return {
+    name: "webdsh:site-routes",
+    configureServer(server) { origins = originsOf(server.config.server.port); server.middlewares.use(middleware); },
+    configurePreviewServer(server) { origins = originsOf(server.config.preview.port); server.middlewares.use(middleware); },
+  };
+}
+
 export default defineConfig({
   server: { port: 8090 },
   preview: { port: 8090 },
@@ -93,5 +145,6 @@ export default defineConfig({
     }),
     dshFrontend(),
     dshTree(),
+    siteRoutes(),
   ],
 });

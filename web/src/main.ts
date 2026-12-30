@@ -9,6 +9,7 @@ import { bootPod } from "virtual:webpod";
 import { clientConnected, installCarrier, podWebSocketFactory, signIn } from "./carrier";
 import { DEFAULT_PROFILE, HOST_ORIGIN, hostInjections, startHost } from "./host";
 import { addHostTree, hostTreeComplete } from "./hostTree";
+import { networkOptions } from "./network";
 import { defaultPodId } from "./podId";
 import { execution } from "./pods";
 import { hideReloadPrompt, isStaleBuild, showReloadPrompt } from "./stale";
@@ -22,13 +23,17 @@ const t0 = performance.now();
 /** After how long a start that has not opened the gate offers a reload. */
 const SLOW_START_MS = 90_000;
 
-/** The pod: host processes first (the Host is one); Linux when a command needs it (guest "on-demand"). */
+/**
+ * The pod: host processes first (the Host is one); Linux when a command needs it (guest "on-demand"); git's remotes
+ * through the site's CORS proxy (network.ts).
+ */
 const pod: Promise<Pod> = bootPod({
 	id: params.get("pod") ?? defaultPodId(location.hostname),
 	image: "node-fast",
 	guest: "on-demand",
 	hostExec: { node: true },
 	waitFor: "host",
+	...networkOptions(),
 	...(execution.frame ? { executionOrigin: execution.frame } : {}),
 });
 pod.then((p) => {

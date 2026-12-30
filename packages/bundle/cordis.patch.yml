@@ -50,6 +50,13 @@
       config:
         skillsDirectory: /workspace/.webdsh/skills
 
+# GitHub sign-in: the account on the Plugins page and in Settings, its token in the
+# page's vault (through credentials-browser), git's credentials for github.com and
+# its user.name / user.email in the pod.
+- insert:
+    - id: webdsh-github
+      name: '@webdsh/dsh-github'
+
 # ── rows that act on the user's own machine ───────────────────────────────
 
 # Opens files in applications installed on the Host's operating system; a

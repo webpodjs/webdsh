@@ -1,0 +1,3 @@
+- insert:
+    - id: webdsh-github
+      name: '@webdsh/dsh-github'
