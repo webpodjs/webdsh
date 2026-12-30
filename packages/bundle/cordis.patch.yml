@@ -142,6 +142,16 @@
 - id: harness-dev-context
   disabled: true
 
+# ── the Office skill ──────────────────────────────────────────────────────
+#
+# Tells the model to make and edit Word, Excel and PowerPoint files with the
+# user's Python and LibreOffice. The pod has no Python of the user's (Python
+# comes from wpm, on demand), and the Host tree leaves LibreOffice out, so the
+# skill's steps would fail.
+
+- id: skill-office
+  disabled: true
+
 # ── the first start's workspace ───────────────────────────────────────────
 #
 # With no workspace yet, the Client asks the Host for the default one, at
