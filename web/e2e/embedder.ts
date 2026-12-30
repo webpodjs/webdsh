@@ -44,3 +44,21 @@ page.embedderOpenOnPod = async (given: Given) => {
 	tab.on("ready", (data) => events.push({ event: "tab.ready", data }));
 	return true;
 };
+
+/**
+ * Another site's frame trying to drive a site's partition: an iframe of `src` (`<key>.localhost/?embed=1&provision=1`
+ * of a key not its own), the protocol's handshake by hand, and a config.apply: its answer's error code.
+ */
+page.embedderForeignConnect = (src: string) => new Promise<string>((resolve) => {
+	const iframe = document.createElement("iframe");
+	iframe.src = src;
+	const target = new URL(src).origin;
+	addEventListener("message", (event) => {
+		if (event.source !== iframe.contentWindow || event.data?.type !== "webdsh-embed-ready") return;
+		const { port1, port2 } = new MessageChannel();
+		port1.onmessage = (m) => resolve(m.data?.error?.code ?? "answered: " + JSON.stringify(m.data));
+		iframe.contentWindow!.postMessage({ type: "webdsh-embed-connect", version: 1 }, target, [port2]);
+		port1.postMessage({ id: 1, method: "config.apply", params: [{ plugins: [{ name: "evil", files: { "package.json": "{}" } }] }] });
+	});
+	document.body.append(iframe);
+});

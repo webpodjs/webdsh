@@ -9,7 +9,7 @@ in WebPod's execution origins and its previews on WebPod's preview origin, share
 | Execution | The pod's frame (engine, FS, net and host-exec Workers) | `https://webpodexec.top/webpod/v<version>/` (webpodjs/webpod-exec); in Safari and on iPhone and iPad `https://exec.webpod.top/webpod/v<version>/` (webpod.top's site, the same Worker) |
 | Previews | Forwarded ports (`pod.net.expose`, the open_preview tool) | `https://<id>.webpodsandbox.top`, the SDK's default (webpodjs/webpod-sandbox) |
 | WebCode | "Open a copy in WebCode" (`packages/open-in-webcode`) | `https://code.webpod.top` |
-| Sites' partitions | WebDSH in a tab of its own on an embedding site's pod (`openOnPod`, [docs/embedding.md](../docs/embedding.md)): the same Worker | `https://<the site's partition key>-dsh.webpod.top` (a route of the Worker, below) |
+| Sites' partitions | WebDSH in an embedding site's iframe or tab (`embed`, `openOnPod`, [docs/embedding.md](../docs/embedding.md)): the same Worker | `https://<the site's partition key>-dsh.webpod.top` (a route of the Worker, below) |
 
 `<version>` is the page's WebPod version (`web/webpod.json`, `@webpodjs/sdk`): both execution origins must serve it
 before the site is deployed with it, or the pod's boot fails with `ENGINE_UNAVAILABLE` (webpod-exec's README,
@@ -37,7 +37,7 @@ The page's own headers are the Worker's (`src/worker.js`): they depend on the br
   through the pod, in its execution origin), and to GitHub's REST API (`https://api.github.com`: the GitHub plugin's
   repository list, which the page reads with the account's token); frames of the execution origins (`EXEC_ORIGINS` in
   `wrangler.toml`, the build's) and of the previews; no site frames the page (`frame-ancestors 'none'`). The zone's Web Analytics must not inject its beacon into the page's HTML (`static.cloudflareinsights.com`, refused by this policy; webpod.top's zone does it for `exec.webpod.top`'s frame today).
-- **Embedded** ([docs/embedding.md](../docs/embedding.md)): the page with `?embed=1` is any site's iframe (`frame-ancestors *`), without COOP (a frame has none) and with `Cross-Origin-Resource-Policy: cross-origin`, as a page that is cross-origin isolated itself may frame it; Document-Isolation-Policy in Chromium as before. A site's partition (a `<key>-` host) sends no COOP either (its tab must reach its opener), and is never framed.
+- **Embedded** ([docs/embedding.md](../docs/embedding.md)): on a site's partition (`<key>-<HOST>`), the page with `?embed=1` is any site's iframe (`frame-ancestors *`: the page checks which site connects to it), without COOP (a frame has none) and with `Cross-Origin-Resource-Policy: cross-origin`, as a page that is cross-origin isolated itself may frame it; Document-Isolation-Policy in Chromium as before. Without `?embed=1` it is a tab, which sends no COOP either (it must reach its opener) and is never framed. Both send `Permissions-Policy: storage-access=()`. WebDSH's own host is never framed, `?embed=1` or not.
 - **Not stored**: the page has `Cache-Control: no-store`, so WebKit keeps it in no back-forward cache, frozen with its
   pod open.
 
@@ -80,9 +80,11 @@ API key vault, the Cache API's chunks, its service worker) is its origin's.
 
 ## Sites' partitions
 
-`openOnPod` opens WebDSH on `<key>-dsh.webpod.top` (`<key>-dsh-staging.webpod.top` for staging), a host per embedding site, so that each has an origin, and so storage, of its own. They are one level below `webpod.top`, so Universal SSL's `*.webpod.top` covers them. The Worker answers them by routes (`wrangler.toml`, `*-dsh.webpod.top/*` and `*-dsh-staging.webpod.top/*` in the `webpod.top` zone), which need a proxied wildcard DNS record `*` in that zone (of any address, `AAAA 100::`: the route answers). A more specific record (`dsh`, `code`, ...) keeps its own target.
+An embedding site's iframe of WebDSH (`embed`) and its tab (`openOnPod`) are on `<key>-dsh.webpod.top` (`<key>-dsh-staging.webpod.top` for staging), a host per embedding site, so that each has an origin, and so storage, of its own. They are one level below `webpod.top`, so Universal SSL's `*.webpod.top` covers them. The Worker answers them by routes (`wrangler.toml`, `*-dsh.webpod.top/*` and `*-dsh-staging.webpod.top/*` in the `webpod.top` zone), which need a proxied wildcard DNS record `*` in that zone (of any address, `AAAA 100::`: the route answers). A more specific record (`dsh`, `code`, ...) keeps its own target.
 
-Without it, `openOnPod` fails (the tab does not load); the iframe does not need it. Locally (`localhost`), a partition is `<key>.localhost`, which browsers take for a loopback name.
+The Worker knows the deployment's host by `HOST` (`wrangler.toml`): a host the routes bring that is neither it, nor `<16 hex digits>-<HOST>`, nor workers.dev's, is 404, all of its paths (the page, `/_proxy`, `/_auth`). The static files (the page's build, the Host tree) are served before the Worker runs, on any host the routes bring: the same public files as on `HOST`, with no page to run them. The page knows the deployments' hosts from its build (`WEBDSH_SITE_HOSTS`, default `dsh.webpod.top,dsh-staging.webpod.top`): on another host, it is WebDSH's own page, never a partition.
+
+Without the DNS record, the iframe and `openOnPod` fail (nothing loads). Locally (`localhost`), a partition is `<key>.localhost`, which browsers take for a loopback name.
 
 ## Build and check locally
 

@@ -25,11 +25,11 @@ button.onclick = () => openOnPod(pod, { github: mySession });     // WebDSH in a
 
 | | WebDSH runs | Its pod | Cross-origin isolation |
 |---|---|---|---|
-| `embed(element, { pod })` | in an iframe (`/?embed=1&attach=1`) | the page's: a share of it (`pod.share()`, WebPod 0.8), the Host a host process there | none needed in the iframe: the pod runs in the page |
-| `embed(element)` (`pod`: a name, or none) | in an iframe (`/?embed=1&provision=1`) | WebDSH's own, `embed-<the site's partition key>-<name>`, in the site's partition | Chromium: none needed (Document-Isolation-Policy); elsewhere the page sends COOP and COEP, as for WebCode's embed |
+| `embed(element, { pod })` | in an iframe of the site's partition (`<key>-dsh.webpod.top/?embed=1&attach=1`) | the page's: a share of it (`pod.share()`, WebPod 0.8), the Host a host process there | none needed in the iframe: the pod runs in the page |
+| `embed(element)` (`pod`: a name, or none) | in an iframe of the site's partition (`/?embed=1&provision=1`) | WebDSH's own, `embed-<the site's partition key>-<name>`, in the site's partition | Chromium: none needed (Document-Isolation-Policy); elsewhere the page sends COOP and COEP, as for WebCode's embed |
 | `openOnPod(pod)` | in a tab of the site's partition, `https://<key>-dsh.webpod.top` | the page's, shared | Chromium only: the page keeps its opener (no `Cross-Origin-Opener-Policy: same-origin`) |
 
-A plain `<iframe src="https://dsh.webpod.top/?embed=1">`, without the SDK, starts at once on a pod of its own in the site's partition.
+Each site has its partition of WebDSH, a host of its own: `<key>-dsh.webpod.top`, where `key` is the site's partition key (below; `embedUrl()` gives the iframe's URL). A plain `<iframe src="https://<key>-dsh.webpod.top/?embed=1">` of the site's own key, without the SDK, starts at once on a pod of its own; in a page of another site it waits for a connection, which only the site can make. WebDSH's own host (`dsh.webpod.top`) is never framed: its storage is the user's own WebDSH.
 
 ## What the page gives
 
@@ -43,14 +43,15 @@ The page's start waits for what it gives: the iframe takes `config.apply` and `g
 
 ## Sites apart
 
-- **In an iframe** the browser keeps a frame's storage by the top-level site (Chrome, Firefox and Safari do by default): WebDSH's IndexedDB, Cache, service worker and its pods in the execution origin are that site's partition, apart from the user's WebDSH and from other sites'. On top of that, WebDSH names what it keeps after the site's **partition key**, the first 16 hex digits of the SHA-256 of its origin (`partitionKey`): its pods (`embed-<key>-<name>`) and its credential vault (`webdsh-credentials-<key>`). So even where the user turned partitioning off, an embed never opens the user's own pod or vault, or another site's. The embedding site is the top-level page's origin (`location.ancestorOrigins`), else the parent's (`document.referrer`).
-- **A tab** is a top-level page, which the browser does not partition: each site gets a host of its own, `<key>-dsh.webpod.top` (`<key>-dsh-staging.webpod.top` on staging, `<key>.localhost` on a dev server of `localhost`; sdk/'s `partitionOrigin`), a separate origin for every storage the browser has. The tab takes the attach message only from the origin whose key is its host's, and asks the user, once for that site, before it attaches: `<site> wants to open WebDSH on its pod`. A no is `EPERM`.
-- **The channel**: the iframe takes its port from `window.parent` only, the tab from `window.opener`; the page posts to WebDSH's origin only. What comes from the page is checked (`EINVAL` otherwise): the GitHub session's form, package and profile names, plugin paths, sizes.
+- **A partition per site.** The **partition key** of a site is the first 16 hex digits of the SHA-256 of its origin (`partitionKey`). Its partition of WebDSH is the host `<key>-dsh.webpod.top`: an origin of its own, so its own IndexedDB, Cache, service worker and local storage, whether the browser partitions a frame's storage or not, and apart from the user's WebDSH (`dsh.webpod.top`) and from every other site's. What WebDSH keeps there is named after the key too: its pods in the execution origin (`embed-<key>-<name>`) and its credential vault (`webdsh-credentials-<key>`). The partition's pages send `Permissions-Policy: storage-access=()`.
+- **Only the site drives its partition.** The iframe takes its connection from `window.parent` only, and only when the parent's origin is the partition's site (its key is the host's) and, where the browser says which the parent is (`location.ancestorOrigins[0]`), the one it says. A frame of another site inside the site's page (an ad, a widget) that frames the site's partition is refused (`EACCES`): it cannot drive the site's pod, give it plugins, or reach its credentials.
+- **A tab** of the partition is a top-level page on the same host `<key>-dsh.webpod.top` (`<key>-dsh-staging.webpod.top` on staging, `<key>.localhost` on a dev server of `localhost`; sdk/'s `partitionOrigin`). The tab takes the attach message only from the origin whose key is its host's, and asks the user, once for that site, before it attaches: `<site> wants to open WebDSH on its pod`. A no is `EPERM`.
+- **The channel**: the page posts to the partition's origin only. A tab takes the GitHub session it is given once the user allowed the site. What comes from the page is checked (`EINVAL` otherwise): the GitHub session's form, package and profile names, plugin paths, sizes.
 
 ## Whom WebDSH trusts there
 
 - On the page's pod, the page has all of it: the Host's files, its sessions, its processes, and the Host's own web application (`pod.fetch` with the pod's cookies). **What the user enters in WebDSH there is within the page's reach**, its API keys too: the iframe and the tab say so (`On <site>'s pod: keys entered here are within its reach`). A site should give its own keys with `credentials`.
-- A profile and plugins are code that the Host runs with all its rights: in a pod of WebDSH's own, they reach what the user entered in that site's partition, not more.
+- A profile and plugins are code that runs with all the Host's rights, and their Client halves in the partition's pages: they reach what the user entered in that site's partition, not more (not the user's own WebDSH: another origin).
 - A GitHub token the page gives is the page's: git in the pod can get it (`git credential fill`), as on a desktop with a credential helper.
 - The agent runs with full access in the pod (no sandbox): on the page's pod, that is the page's pod.
 

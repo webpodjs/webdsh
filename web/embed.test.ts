@@ -1,24 +1,34 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { pageMode } from "./src/embedMode.ts";
+import { pageMode, partitionOfHost } from "./src/embedMode.ts";
 import { embedPodId } from "./src/podId.ts";
 import { matchesIntegrity, parseProvision } from "./src/provisionConfig.ts";
 
 const q = (s: string) => new URLSearchParams(s);
 
-test("pageMode: a site's partition by its host; an iframe with ?embed=1; WebDSH's own page otherwise", () => {
-	assert.deepEqual(pageMode("dsh.webpod.top", q(""), false, "https://dsh.webpod.top"), { kind: "page" });
-	assert.deepEqual(pageMode("dsh.webpod.top", q("embed=1"), false, "https://dsh.webpod.top"), { kind: "page" });
-	assert.deepEqual(pageMode("dsh.webpod.top", q("embed=1"), true, "https://app.example"), { kind: "embed", embedder: "https://app.example", attach: false, provision: false });
-	assert.deepEqual(pageMode("dsh.webpod.top", q("embed=1&attach=1"), true, "https://app.example"), { kind: "embed", embedder: "https://app.example", attach: true, provision: false });
-	assert.deepEqual(pageMode("dsh.webpod.top", q("embed=1&provision=1"), true, "https://app.example"), { kind: "embed", embedder: "https://app.example", attach: false, provision: true });
-	assert.deepEqual(pageMode("0123456789abcdef-dsh.webpod.top", q("attach=1"), false, ""), { kind: "site", key: "0123456789abcdef" });
-	assert.deepEqual(pageMode("0123456789abcdef-dsh-staging.webpod.top", q(""), false, ""), { kind: "site", key: "0123456789abcdef" });
-	assert.deepEqual(pageMode("0123456789ABCDEF.localhost", q(""), false, ""), { kind: "site", key: "0123456789abcdef" });
-	assert.deepEqual(pageMode("0123456789abcde-dsh.webpod.top", q(""), false, ""), { kind: "page" });
-	assert.deepEqual(pageMode("0123456789abcdef.dsh.webpod.top", q(""), false, ""), { kind: "page" });
-	assert.deepEqual(pageMode("x0123456789abcdef-dsh.webpod.top", q(""), false, ""), { kind: "page" });
+const HOSTS = ["dsh.webpod.top", "dsh-staging.webpod.top"];
+const K = "0123456789abcdef";
+
+test("partitionOfHost: <key>-<a host of WebDSH's>, or <key>.localhost; nothing else", () => {
+	assert.equal(partitionOfHost(K + "-dsh.webpod.top", HOSTS), K);
+	assert.equal(partitionOfHost(K.toUpperCase() + "-DSH-STAGING.webpod.top.", HOSTS), K);
+	assert.equal(partitionOfHost(K + ".localhost", HOSTS), K);
+	for (const h of ["dsh.webpod.top", K + "-code.webpod.top", K + "-dsh.webpod.top.evil.example", K + ".dsh.webpod.top", "x" + K + "-dsh.webpod.top", K.slice(1) + "-dsh.webpod.top", K + "-dsh-x.webpod.top", K + ".x.localhost", "localhost"]) {
+		assert.equal(partitionOfHost(h, HOSTS), undefined, h);
+	}
+});
+
+test("pageMode: on a partition's host, an iframe with ?embed=1 or a tab; WebDSH's own page on any other", () => {
+	assert.deepEqual(pageMode("dsh.webpod.top", q(""), false, HOSTS), { kind: "page" });
+	// (WebDSH's own host is never an embed: its storage is the user's own)
+	assert.deepEqual(pageMode("dsh.webpod.top", q("embed=1"), true, HOSTS), { kind: "page" });
+	assert.deepEqual(pageMode(K + "-dsh.webpod.top", q("embed=1"), true, HOSTS), { kind: "embed", key: K, attach: false, provision: false });
+	assert.deepEqual(pageMode(K + "-dsh.webpod.top", q("embed=1&attach=1"), true, HOSTS), { kind: "embed", key: K, attach: true, provision: false });
+	assert.deepEqual(pageMode(K + ".localhost", q("embed=1&provision=1"), true, HOSTS), { kind: "embed", key: K, attach: false, provision: true });
+	assert.deepEqual(pageMode(K + "-dsh.webpod.top", q("attach=1"), false, HOSTS), { kind: "site", key: K });
+	assert.deepEqual(pageMode(K + "-dsh.webpod.top", q("embed=1"), false, HOSTS), { kind: "site", key: K });
+	assert.deepEqual(pageMode(K + "-evil.example", q("embed=1"), true, HOSTS), { kind: "page" });
 });
 
 test("embedPodId: embed-<key>-<name>, never one of WebDSH's own page's", () => {

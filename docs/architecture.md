@@ -86,7 +86,7 @@ DeepSeek Harness opens a file "in the system's text editor" with `xdg-open` on L
 
 ## Embedded
 
-Another site's page can embed WebDSH ([embedding.md](embedding.md)): in an iframe (`?embed=1`) or a tab of that site's partition (`<key>-dsh.webpod.top`), driven over a `MessagePort` (`src/embed.ts`). There the pod is the embedding page's (`Pod.attach` of the share it gives: the Host tree, the Host and its tools go into that pod) or one of WebDSH's own named after the site's partition key, the vault is the partition's (`webdsh-credentials-<key>`), and what the site gives is an overlay over it, in memory: its credentials, asked for each time, and its GitHub session as the GitHub plugin's account record. Its profile and plugins are written into the pod before the Host starts (`src/provision.ts`).
+Another site's page can embed WebDSH ([embedding.md](embedding.md)): in an iframe (`?embed=1`) or a tab, both on that site's partition (`<key>-dsh.webpod.top`, an origin of its own), driven over a `MessagePort` by a page of that site only (`src/embed.ts`). There the pod is the embedding page's (`Pod.attach` of the share it gives: the Host tree, the Host and its tools go into that pod) or one of WebDSH's own named after the site's partition key, the vault is the partition's (`webdsh-credentials-<key>`), and what the site gives is an overlay over it, in memory: its credentials, asked for each time, and its GitHub session as the GitHub plugin's account record. Its profile and plugins are written into the pod before the Host starts (`src/provision.ts`).
 
 ## The page's globals
 

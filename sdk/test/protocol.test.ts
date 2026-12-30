@@ -40,10 +40,16 @@ test("parseGitHubSession: a session, null, undefined; anything else EINVAL", () 
 	for (const v of bad) assert.throws(() => parseGitHubSession(v), (e: EmbedError) => e.code === "EINVAL", JSON.stringify(v));
 });
 
-test("embedUrl: ?embed=1, with attach=1 for a pod of the page's, pod= for one of WebDSH's own", () => {
-	assert.equal(embedUrl(), "https://dsh.webpod.top/?embed=1&provision=1");
-	assert.equal(embedUrl({ origin: "http://localhost:8090", pod: { share: () => { throw new Error(); } } }), "http://localhost:8090/?embed=1&attach=1");
-	assert.equal(embedUrl({ pod: "docs" }), "https://dsh.webpod.top/?embed=1&provision=1&pod=docs");
+test("embedUrl: this site's partition, ?embed=1, with attach=1 for a pod of the page's, pod= for one of WebDSH's own", async () => {
+	const g = globalThis as { location?: unknown };
+	g.location = { origin: "https://example.com" };
+	try {
+		assert.equal(await embedUrl(), "https://100680ad546ce6a5-dsh.webpod.top/?embed=1&provision=1");
+		assert.equal(await embedUrl({ origin: "http://localhost:8090", pod: { share: () => { throw new Error(); } } }), "http://100680ad546ce6a5.localhost:8090/?embed=1&attach=1");
+		assert.equal(await embedUrl({ pod: "docs" }), "https://100680ad546ce6a5-dsh.webpod.top/?embed=1&provision=1&pod=docs");
+	} finally {
+		delete g.location;
+	}
 });
 
 test("podOptions and WEBDSH_ALLOW", () => {

@@ -129,6 +129,9 @@ export default defineConfig({
   build: { target: "es2022", assetsDir: "webdsh" },
   define: {
     __WEBDSH_DSH__: JSON.stringify(DSH),
+    // The hosts of WebDSH whose sites' partitions (<key>-<host>: src/embedMode.ts) the page is on: WEBDSH_SITE_HOSTS,
+    // comma-separated (the deployments', as deploy/wrangler.toml's HOST); <key>.localhost locally, whatever it says.
+    __WEBDSH_SITE_HOSTS__: JSON.stringify((process.env.WEBDSH_SITE_HOSTS ?? "dsh.webpod.top,dsh-staging.webpod.top").split(/[\s,]+/).filter(Boolean)),
     // A deployment's execution origin on WebDSH's own site (src/execOrigin.ts): WEBDSH_EXEC_SAME_SITE_URL, and where it
     // is used, WEBDSH_EXEC_SAME_SITE (webkit, the default; ios; all; none).
     __WEBDSH_EXEC_SAME_SITE__: JSON.stringify({ url: process.env.WEBDSH_EXEC_SAME_SITE_URL ?? "", where: process.env.WEBDSH_EXEC_SAME_SITE ?? "webkit" }),

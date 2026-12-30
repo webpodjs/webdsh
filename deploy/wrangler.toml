@@ -25,6 +25,9 @@ PROXY_GIT_HOSTS = ""
 # The client id of the GitHub OAuth app (device flow enabled) of the GitHub sign-in (/_auth/github): WebCode's app
 # for now. Empty: GitHub sign-in is off (the proxy answers 503). The device code flow needs no client secret.
 GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
+# The deployment's host: its sites' partitions are <key>-<HOST> (docs/embedding.md), any other host the partitions'
+# route brings is 404. Empty (the top level): any host is served, and partitions are <key>.localhost only.
+HOST = ""
 
 # dsh.webpod.top. Variables are not inherited by an environment: the same ones.
 [env.production]
@@ -41,6 +44,7 @@ routes = [
 EXEC_ORIGINS = "https://webpodexec.top https://exec.webpod.top"
 PROXY_GIT_HOSTS = ""
 GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
+HOST = "dsh.webpod.top"
 
 # Staging: a Worker of its own on dsh-staging.webpod.top (webpod.top's site, as the same-site execution origin
 # exec.webpod.top requires) and on workers.dev.
@@ -56,3 +60,4 @@ routes = [
 EXEC_ORIGINS = "https://webpodexec.top https://exec.webpod.top"
 PROXY_GIT_HOSTS = ""
 GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
+HOST = "dsh-staging.webpod.top"

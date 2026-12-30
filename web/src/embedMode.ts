@@ -4,24 +4,30 @@ import { PARTITION_KEY } from "../../sdk/src/protocol.ts";
 /** How this page runs: WebDSH's own page; an iframe of another site's; a tab of a site's partition. */
 export type Mode =
 	| { readonly kind: "page" }
-	| { readonly kind: "embed"; readonly embedder: string; readonly attach: boolean; readonly provision: boolean }
+	| { readonly kind: "embed"; readonly key: string; readonly attach: boolean; readonly provision: boolean }
 	| { readonly kind: "site"; readonly key: string };
 
 /**
- * A host of a site's partition of WebDSH: its first label the site's key and WebDSH's (`<key>-dsh.webpod.top`), or, on
- * a loopback name, the key's (`<key>.localhost`): sdk/'s partitionOrigin.
+ * The partition key of a host of a site's partition of WebDSH (sdk/'s partitionOrigin): `<key>-<a host of WebDSH's>`
+ * (`siteHosts`: the build's, `dsh.webpod.top`...), or `<key>.localhost` on a loopback name; undefined for any
+ * other host.
  */
-const SITE_HOST = /^([0-9a-f]{16})(?:-[a-z0-9-]+\.|\.localhost$)/;
-
-/**
- * The page's mode, by its host and URL: a site's partition by its host; an iframe with ?embed=1 (?attach=1: on the
- * embedding page's pod, which it waits for; ?provision=1: on a pod of its own, once the page says start; neither: at
- * once, as a plain iframe); WebDSH's own page otherwise (?embed=1 in a tab of its own is that too).
- */
-export function pageMode(hostname: string, params: URLSearchParams, framed: boolean, embedder: string): Mode {
-	const site = SITE_HOST.exec(hostname.toLowerCase());
-	if (site && PARTITION_KEY.test(site[1])) return { kind: "site", key: site[1] };
-	if (params.get("embed") === "1" && framed) return { kind: "embed", embedder, attach: params.get("attach") === "1", provision: params.get("provision") === "1" };
-	return { kind: "page" };
+export function partitionOfHost(hostname: string, siteHosts: readonly string[]): string | undefined {
+	const host = hostname.toLowerCase().replace(/\.$/, "");
+	const key = host.slice(0, 16);
+	if (!PARTITION_KEY.test(key)) return undefined;
+	const rest = host.slice(16);
+	return rest === ".localhost" || siteHosts.some((h) => rest === "-" + h.toLowerCase()) ? key : undefined;
 }
 
+/**
+ * The page's mode, by its host and URL: on a host of a site's partition, an iframe with ?embed=1 (?attach=1: on the
+ * embedding page's pod, which it waits for; ?provision=1: on a pod of its own, once the page says start; neither: at
+ * once, as a plain iframe) or a tab (top-level); WebDSH's own page on any other host.
+ */
+export function pageMode(hostname: string, params: URLSearchParams, framed: boolean, siteHosts: readonly string[]): Mode {
+	const key = partitionOfHost(hostname, siteHosts);
+	if (!key) return { kind: "page" };
+	if (framed && params.get("embed") === "1") return { kind: "embed", key, attach: params.get("attach") === "1", provision: params.get("provision") === "1" };
+	return { kind: "site", key };
+}

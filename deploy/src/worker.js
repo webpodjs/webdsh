@@ -23,19 +23,36 @@ export function hasDocumentIsolation(headers) {
 }
 
 /**
- * A host of a site's partition of WebDSH: its first label the site's partition key and WebDSH's,
- * `<key>-dsh.webpod.top` (`<key>.localhost` on a loopback name), docs/embedding.md.
+ * Whether `hostname` is a host of a site's partition of WebDSH (docs/embedding.md): `<key>-<host>`, the
+ * deployment's host (HOST) prefixed with the site's partition key, or `<key>.localhost` (wrangler dev).
  */
-const SITE_HOST = /^[0-9a-f]{16}(?:-[a-z0-9-]+\.|\.localhost$)/;
+export function isPartitionHost(hostname, host) {
+  const h = hostname.toLowerCase();
+  if (!/^[0-9a-f]{16}[.-]/.test(h)) return false;
+  const rest = h.slice(16);
+  return rest === ".localhost" || (!!host && rest === "-" + host.toLowerCase());
+}
 
 /**
- * How the page is asked for: WebDSH's own page; `embed`, in an iframe of another site's page (`?embed=1`);
- * `site`, a tab of a site's partition, on that site's pod (its host).
+ * Whether the Worker answers `hostname`: the deployment's host (HOST), its partitions, workers.dev and loopback
+ * names. A host the wildcard route of the partitions brings that is none of them (not a key's) is 404, all of its
+ * paths. Without HOST (the top level, wrangler dev): any.
  */
-export function pageKind(url) {
+export function isServedHost(hostname, host) {
+  if (!host) return true;
+  const h = hostname.toLowerCase();
+  return h === host.toLowerCase() || isPartitionHost(h, host) || h.endsWith(".workers.dev") || h === "localhost" || h === "127.0.0.1";
+}
+
+/**
+ * How the page is asked for: WebDSH's own page; on a host of a site's partition, `embed` (`?embed=1`: an iframe of
+ * that site's page) or `site` (a tab of it, on that site's pod). WebDSH's own host is never framed: its storage is the
+ * user's own.
+ */
+export function pageKind(url, host) {
   const u = new URL(url);
-  if (SITE_HOST.test(u.hostname)) return "site";
-  return u.searchParams.get("embed") === "1" ? "embed" : "page";
+  if (!isPartitionHost(u.hostname, host)) return "page";
+  return u.searchParams.get("embed") === "1" ? "embed" : "site";
 }
 
 /**
@@ -83,6 +100,8 @@ export function pageHeaders(req, origins, kind = "page") {
     "Cross-Origin-Resource-Policy": kind === "embed" ? "cross-origin" : "same-origin",
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": pageCsp(origins, kind === "embed"),
+    // (a site's partition: its own storage only, never another's through the Storage Access API)
+    ...(kind === "page" ? {} : { "Permissions-Policy": "storage-access=()" }),
     "Cache-Control": "no-store",
     Vary: "Sec-CH-UA, Sec-CH-UA-Mobile, User-Agent",
   };
@@ -95,6 +114,7 @@ const PLAIN = { "Content-Type": "text/plain", "Cache-Control": "no-cache", "Cros
 
 export default {
   async fetch(req, env) {
+    if (!isServedHost(new URL(req.url).hostname, env?.HOST)) return new Response("not found\n", { status: 404, headers: PLAIN });
     // (the proxy answers the execution origins, where the pod's net Workers make its requests)
     const proxy = await handleCorsProxy(req, { kinds: [gitRequests(hostsOf(env?.PROXY_GIT_HOSTS))], origins: originsOf(env?.EXEC_ORIGINS) });
     if (proxy) return proxy;
@@ -106,7 +126,7 @@ export default {
       const page = await env.ASSETS.fetch(new Request(new URL("/index.html", req.url), { method: req.method, headers: req.headers }));
       if (page.ok) {
         const headers = new Headers(page.headers);
-        for (const [k, v] of Object.entries(pageHeaders(req, originsOf(env.EXEC_ORIGINS), pageKind(req.url)))) headers.set(k, v);
+        for (const [k, v] of Object.entries(pageHeaders(req, originsOf(env.EXEC_ORIGINS), pageKind(req.url, env.HOST)))) headers.set(k, v);
         return new Response(page.body, { status: page.status, headers });
       }
     }

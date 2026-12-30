@@ -1,30 +1,42 @@
-// WebDSH embedded in another site's page (docs/embedding.md): in an iframe of it (?embed=1), or in a tab it opened, on
-// that site's partition of WebDSH (<key>-dsh.webpod.top). The page that embeds WebDSH drives it over a
-// MessagePort: what it gives (its pod, a GitHub session, a profile, plugins, credentials), and what WebDSH tells it.
-// Everything WebDSH keeps there is that site's: its own pods and credentials are named after the site's partition key.
+// WebDSH embedded in another site's page (docs/embedding.md): in an iframe of it (?embed=1) or in a tab it opened,
+// both on that site's partition of WebDSH (<key>-dsh.webpod.top: an origin, and so storage, of its own). The page that
+// embeds WebDSH drives it over a MessagePort: what it gives (its pod, a GitHub session, a profile, plugins,
+// credentials), and what WebDSH tells it. Only a page of the site whose key the host has may: the parent of the frame
+// (and the frame's parent is what the browser says it is), or the opener of the tab. Everything WebDSH keeps there is
+// that site's: its own pods and credentials are named after the key too.
 import { EmbedError, FEATURES, MESSAGES, parseGitHubSession, partitionKey, PROTOCOL } from "../../sdk/src/protocol.ts";
 import { pageMode, type Mode } from "./embedMode";
 import { parseProvision, type Provision } from "./provisionConfig";
 
 export type { Mode } from "./embedMode";
 
+/** This page's mode. */
+export const mode: Mode = pageMode(location.hostname, new URLSearchParams(location.search), window.top !== window, __WEBDSH_SITE_HOSTS__);
+
 /**
- * The origin of the site that embeds the page: the top-level page's (`location.ancestorOrigins`: Chromium, Safari),
- * else the parent's (`document.referrer`); `null` when neither says.
+ * Whether `origin` is the parent's as the browser says it (`location.ancestorOrigins[0]`: Chromium, Safari), where
+ * it says; and whether it is the site of partition `key`.
  */
-export function embedderOrigin(): string {
-	if (window.top === window) return location.origin;
+async function isPartitionParent(origin: string, key: string): Promise<boolean> {
 	const ancestors = location.ancestorOrigins;
-	if (ancestors?.length) return ancestors[ancestors.length - 1];
-	try {
-		return new URL(document.referrer).origin;
-	} catch {
-		return "null";
-	}
+	if (ancestors?.length && ancestors[0] !== origin) return false;
+	return (await partitionKey(origin)) === key;
 }
 
-/** This page's mode. */
-export const mode: Mode = pageMode(location.hostname, new URLSearchParams(location.search), window.top !== window, embedderOrigin());
+/**
+ * Whether a plain iframe (no SDK) may start at once: its parent is the site of partition `key`, as the browser says
+ * (`location.ancestorOrigins[0]`) or, where it does not, the referrer.
+ */
+export async function plainParentIsPartition(key: string): Promise<boolean> {
+	const ancestors = location.ancestorOrigins;
+	let parent: string;
+	try {
+		parent = ancestors?.length ? ancestors[0] : new URL(document.referrer).origin;
+	} catch {
+		return false;
+	}
+	return (await partitionKey(parent)) === key;
+}
 
 /** What the embedding page asked WebDSH to start with. */
 export interface Start {
@@ -81,8 +93,10 @@ export class EmbedSession {
 	 */
 	async attachFrom(data: { provision?: unknown; github?: unknown }, sharePort: MessagePort): Promise<void> {
 		this.provision = parseProvision(data.provision ?? {});
-		if ("github" in data) this.handlers["github.set"]([data.github], []);
+		const github = "github" in data ? parseGitHubSession(data.github === undefined ? null : data.github) : undefined;
 		await this.gate?.(this.origin);
+		// (what the site gives is taken once the user allowed it)
+		if (github !== undefined) this.handlers["github.set"]([github], []);
 		this.begin(sharePort);
 		await this.attached.promise;
 	}
@@ -180,17 +194,33 @@ export class EmbedSession {
 /** The features this page's ready message lists. */
 const features = [...FEATURES];
 
+/** Answers every request on a port with an error: a connection refused. */
+function refuse(port: MessagePort, error: EmbedError): void {
+	port.onmessage = (event) => {
+		const id = (event.data as Message)?.id;
+		if (id !== undefined) port.postMessage({ id, error: { message: error.message, code: error.code } });
+	};
+}
+
 /**
- * In an iframe: says it is ready to its parent and resolves with the session once the parent gave its port (each load:
- * the parent connects again). The parent's origin is the session's.
+ * In an iframe of partition `key`: says it is ready to its parent and resolves with the session once the parent gave
+ * its port (each load: the parent connects again), from the site of that partition only (and the parent the browser
+ * says the frame has, where it says). Another page's connection is refused (EACCES): a frame of another site in that
+ * site's page cannot drive its partition.
  */
-export function connectParent(): Promise<EmbedSession> {
+export function connectParent(key: string): Promise<EmbedSession> {
 	return new Promise((resolve) => {
-		addEventListener("message", function onConnect(event) {
+		addEventListener("message", async function onConnect(event) {
 			if (event.source !== window.parent || event.data?.type !== MESSAGES.embedConnect || !event.ports[0]) return;
+			const port = event.ports[0];
+			if (!(await isPartitionParent(event.origin, key))) {
+				console.error("[webdsh] " + event.origin + " is not this partition's site: its connection is refused");
+				refuse(port, new EmbedError(event.origin + " is not this partition's site", "EACCES"));
+				return;
+			}
 			removeEventListener("message", onConnect);
 			const session = new EmbedSession(event.origin);
-			session.connect(event.ports[0]);
+			session.connect(port);
 			resolve(session);
 		});
 		// (nothing secret in it: the parent's origin is not known yet)

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import worker, { hasDocumentIsolation, originsOf, pageCsp, pageKind } from "../src/worker.js";
+import worker, { hasDocumentIsolation, isPartitionHost, originsOf, pageCsp, pageKind } from "../src/worker.js";
 
 const CHROME = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 const SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
@@ -63,37 +63,60 @@ test("EXEC_ORIGINS: spaces or commas", () => {
   assert.match(pageCsp([]), /frame-src https:\/\/\*\.webpodsandbox\.top;/);
 });
 
-test("pageKind: a site's partition by its host, an embed by ?embed=1", () => {
-  assert.equal(pageKind("https://dsh.webpod.top/"), "page");
-  assert.equal(pageKind("https://dsh.webpod.top/?embed=0"), "page");
-  assert.equal(pageKind("https://dsh.webpod.top/?embed=1&attach=1"), "embed");
-  assert.equal(pageKind("https://0123456789abcdef-dsh.webpod.top/?attach=1"), "site");
-  assert.equal(pageKind("https://0123456789ABCDEF-dsh-staging.webpod.top/"), "site");
-  assert.equal(pageKind("http://0123456789abcdef.localhost:8788/"), "site");
-  assert.equal(pageKind("https://0123456789abcde-dsh.webpod.top/"), "page");
-  assert.equal(pageKind("https://0123456789abcdef.dsh.webpod.top/"), "page");
-  assert.equal(pageKind("https://x0123456789abcdef-dsh.webpod.top/"), "page");
+const HOST = "dsh.webpod.top";
+const K = "0123456789abcdef";
+const partitionEnv = { ...env, HOST };
+const at = (host, path, headers = {}) => worker.fetch(new Request("https://" + host + path, { headers }), partitionEnv);
+
+test("isPartitionHost and pageKind: <key>-<HOST>, <key>.localhost; ?embed=1 there is an embed, else a tab", () => {
+  assert.equal(isPartitionHost(K + "-dsh.webpod.top", HOST), true);
+  assert.equal(isPartitionHost(K.toUpperCase() + "-dsh.webpod.top", HOST), true);
+  assert.equal(isPartitionHost(K + ".localhost", HOST), true);
+  for (const h of [HOST, K + "-dsh-staging.webpod.top", K + "-code.webpod.top", K + ".dsh.webpod.top", "x" + K + "-dsh.webpod.top", K.slice(1) + "-dsh.webpod.top", K + "-dsh.webpod.top.evil"]) assert.equal(isPartitionHost(h, HOST), false, h);
+  assert.equal(isPartitionHost(K + "-dsh.webpod.top", undefined), false);
+  assert.equal(pageKind("https://dsh.webpod.top/", HOST), "page");
+  assert.equal(pageKind("https://dsh.webpod.top/?embed=1&attach=1", HOST), "page");
+  assert.equal(pageKind("https://" + K + "-dsh.webpod.top/?embed=1&attach=1", HOST), "embed");
+  assert.equal(pageKind("https://" + K + "-dsh.webpod.top/?attach=1", HOST), "site");
+  assert.equal(pageKind("http://" + K + ".localhost:8788/?embed=1", undefined), "embed");
 });
 
-test("an embed: framed by any site, no COOP, a cross-origin resource under COEP", async () => {
+test("a host the partitions' wildcard brings that is no partition's: 404, its proxy and sign-in too", async () => {
+  for (const host of ["evil-dsh.webpod.top", "0123456789abcdeg-dsh.webpod.top", K + "0-dsh.webpod.top", "x-y-dsh.webpod.top"]) {
+    for (const path of ["/", "/?embed=1", "/_auth/github/login/device/code", "/_proxy/v1/fetch"]) {
+      assert.equal((await at(host, path, { "User-Agent": CHROME })).status, 404, host + path);
+    }
+  }
+  assert.equal((await at(HOST, "/", { "User-Agent": CHROME })).status, 200);
+  assert.equal((await at(K + "-dsh.webpod.top", "/?embed=1", { "User-Agent": CHROME })).status, 200);
+  assert.equal((await at("webdsh-staging.example.workers.dev", "/", { "User-Agent": CHROME })).status, 200);
+});
+
+test("an embed, on a partition's host: framed by any site, no COOP, a cross-origin resource under COEP, no storage access", async () => {
   for (const ua of [CHROME, SAFARI, FIREFOX]) {
-    const r = await get("/?embed=1", { "User-Agent": ua });
+    const r = await at(K + "-dsh.webpod.top", "/?embed=1", { "User-Agent": ua });
     assert.equal(r.status, 200);
     assert.equal(r.headers.get("Cross-Origin-Opener-Policy"), null, ua);
     assert.equal(r.headers.get("Cross-Origin-Embedder-Policy"), "require-corp");
     assert.equal(r.headers.get("Cross-Origin-Resource-Policy"), "cross-origin");
+    assert.equal(r.headers.get("Permissions-Policy"), "storage-access=()");
     assert.match(r.headers.get("Content-Security-Policy"), /frame-ancestors \*/);
     assert.equal(r.headers.get("Cache-Control"), "no-store");
   }
-  assert.equal((await get("/?embed=1", { "User-Agent": CHROME })).headers.get("Document-Isolation-Policy"), "isolate-and-require-corp");
+  assert.equal((await at(K + "-dsh.webpod.top", "/?embed=1", { "User-Agent": CHROME })).headers.get("Document-Isolation-Policy"), "isolate-and-require-corp");
+  // WebDSH's own host: never framed, ?embed=1 or not.
+  const own = await at(HOST, "/?embed=1", { "User-Agent": CHROME });
+  assert.match(own.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
+  assert.equal(own.headers.get("Permissions-Policy"), null);
 });
 
 test("a tab of a site's partition: no COOP (it keeps its opener), never framed", async () => {
   for (const ua of [CHROME, SAFARI, FIREFOX]) {
-    const r = await get("/?attach=1", { "User-Agent": ua }, "GET", "0123456789abcdef-dsh.webpod.top");
+    const r = await at(K + "-dsh.webpod.top", "/?attach=1", { "User-Agent": ua });
     assert.equal(r.status, 200);
     assert.equal(r.headers.get("Cross-Origin-Opener-Policy"), null, ua);
     assert.equal(r.headers.get("Cross-Origin-Resource-Policy"), "same-origin");
+    assert.equal(r.headers.get("Permissions-Policy"), "storage-access=()");
     assert.match(r.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
   }
 });
