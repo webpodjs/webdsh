@@ -40,7 +40,7 @@ export const inject = ['credentials']
 
 /** Plugin config. */
 export interface Config {
-  /** The device code flow's proxy; empty: the page's site's /_auth/github (WEBDSH_ORIGIN, which the page sets). */
+  /** The device code flow's proxy; empty: WEBDSH_GITHUB_AUTH, which the page sets (its site's /_auth/github). */
   authEndpoint: string
   /** Where the git helper and its socket go; empty: ~/.webdsh. */
   helperDirectory: string
@@ -54,13 +54,12 @@ export const Config: z<Config> = z.object({
   git: z.boolean().default(true),
 })
 
-/** The site WebDSH's page is served from, when the page does not say. */
-const DEFAULT_ORIGIN = 'https://dsh.webpod.top'
+/** The deployed site's device code flow, when neither the config nor the page names one. */
+const DEFAULT_ENDPOINT = 'https://dsh.webpod.top/_auth/github'
 
 /** The device flow's proxy for a config and the Host's environment. */
 export function authEndpoint(config: Pick<Config, 'authEndpoint'>, env: NodeJS.ProcessEnv = process.env): string {
-  if (config.authEndpoint) return config.authEndpoint
-  return (env.WEBDSH_ORIGIN || DEFAULT_ORIGIN).replace(/\/+$/u, '') + '/_auth/github'
+  return config.authEndpoint || env.WEBDSH_GITHUB_AUTH || DEFAULT_ENDPOINT
 }
 
 function isStored(value: unknown): value is StoredAccount {

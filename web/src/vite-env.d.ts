@@ -5,6 +5,8 @@ interface ImportMetaEnv {
 	readonly VITE_WEBDSH_PROXY?: string;
 	/** The git hosts routed through it, comma-separated: the Worker's PROXY_GIT_HOSTS. */
 	readonly VITE_WEBDSH_PROXY_GIT_HOSTS?: string;
+	/** GitHub's device code flow for the Host (host.ts, githubAuthEndpoint); default the site's /_auth/github. */
+	readonly VITE_WEBDSH_GITHUB_AUTH?: string;
 }
 
 /** The build's execution origin on WebDSH's own site, and where it is used (vite.config.ts, execOrigin.ts). */

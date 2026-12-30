@@ -30,6 +30,20 @@ export interface HostReady {
 
 const log = (...args: unknown[]) => console.info("[webdsh] host:", ...args);
 
+/** The deployed site's device code flow, for a page whose own the Host cannot reach. */
+const DEPLOYED_GITHUB_AUTH = "https://dsh.webpod.top/_auth/github";
+
+/**
+ * Where the Host asks for GitHub's device code (the site's /_auth/github, deploy/src/auth.js): VITE_WEBDSH_GITHUB_AUTH,
+ * else the page's site's; the deployed site's for a page on a loopback address (the dev server), which the Host, in the
+ * pod, cannot reach: the pod's loopback is its own.
+ */
+export function githubAuthEndpoint(page: { protocol: string; hostname: string; origin: string }, configured = import.meta.env.VITE_WEBDSH_GITHUB_AUTH): string {
+	if (configured) return configured;
+	const loopback = /^(localhost|127(\.\d+){3}|\[::1\])$/.test(page.hostname) || page.hostname.endsWith(".localhost");
+	return loopback || page.protocol !== "https:" ? DEPLOYED_GITHUB_AUTH : page.origin + "/_auth/github";
+}
+
 /** The profile the page starts the Host with unless ?profile= names another (packages/bundle). */
 export const DEFAULT_PROFILE = "webdsh";
 
@@ -63,8 +77,9 @@ export async function startHost(pod: Pod, manifest: TreeManifest, profile = DEFA
 	const t0 = performance.now();
 	const [credentials] = await Promise.all([vault, initProfile(pod, profile)]);
 	// Its credentials come from the page's vault over its IPC channel (credentials.ts), so the Host has one.
-	// WEBDSH_ORIGIN: the page's site, whose /_auth/github the GitHub sign-in uses (packages/github).
-	const p = pod.spawn("node", [manifest.prefix + "/webdsh-host.mjs", "--profile", profile, "--port", String(HOST_PORT)], { cwd: "/workspace", env: { HOME: HOST_HOME, WEBDSH_ORIGIN: location.origin }, ipc: true });
+	// WEBDSH_GITHUB_AUTH: GitHub's device code flow for the GitHub sign-in (packages/github).
+	const env = { HOME: HOST_HOME, WEBDSH_GITHUB_AUTH: githubAuthEndpoint(location) };
+	const p = pod.spawn("node", [manifest.prefix + "/webdsh-host.mjs", "--profile", profile, "--port", String(HOST_PORT)], { cwd: "/workspace", env, ipc: true });
 	if (!p.ipc) {
 		void p.kill("SIGKILL");
 		throw new Error("the Host has no IPC channel: it did not start as a host process");
