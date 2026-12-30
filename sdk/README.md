@@ -3,10 +3,10 @@
 Shows [WebDSH](https://dsh.webpod.top) (DeepSeek Harness in a browser tab) on a page: in an iframe, on a pod of the page's ([WebPod](https://github.com/webpodjs/webpod) 0.8's `pod.share()`) or one of WebDSH's own, or in a tab of its own on the page's pod. The page can give it a GitHub account, credentials, a DSH profile and plugins. One ES module, no dependencies, with its types.
 
 ```js
-import { Pod } from "@webpodjs/sdk";
+import { bootPod } from "virtual:webpod";   // WebPod's Vite plugin
 import { embed, podOptions } from "@webdsh/sdk";
 
-const pod = await Pod.boot({ id: "my-app", ...podOptions() });
+const pod = await bootPod({ id: "my-app", guest: "on-demand", ...podOptions() });
 const dsh = await embed("dsh", { pod, github: () => mySession(), credentials: { DEEPSEEK_API_KEY: () => myKey() } });
 dsh.on("ready", () => console.log("ready"));
 ```
