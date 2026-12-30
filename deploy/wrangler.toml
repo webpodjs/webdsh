@@ -12,12 +12,19 @@ compatibility_date = "2026-08-01"
 directory = "dist/public"
 binding = "ASSETS"
 html_handling = "none"
-run_worker_first = ["/", "/index.html"]
+run_worker_first = ["/", "/index.html", "/_proxy/*", "/_auth/*"]
 
 [vars]
 # The execution origins the page frames (its CSP's frame-src), separated by spaces: the build's (WEBDSH_EXEC_URL's) and
-# the one on WebDSH's own site (WEBDSH_EXEC_SAME_SITE_URL's), deploy.sh's defaults.
+# the one on WebDSH's own site (WEBDSH_EXEC_SAME_SITE_URL's), deploy.sh's defaults. The pod's CORS proxy (/_proxy)
+# answers them only: their net Workers make the pod's requests.
 EXEC_ORIGINS = "https://webpodexec.top https://exec.webpod.top"
+# The git hosts the CORS proxy serves git's smart HTTP to, comma-separated ("*.example.com": its subdomains); empty:
+# github.com, gitlab.com and bitbucket.org. The page routes the same hosts through it (VITE_WEBDSH_PROXY_GIT_HOSTS).
+PROXY_GIT_HOSTS = ""
+# The client id of the GitHub OAuth app (device flow enabled) of the GitHub sign-in (/_auth/github): WebCode's app
+# for now. Empty: GitHub sign-in is off (the proxy answers 503). The device code flow needs no client secret.
+GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
 
 # dsh.webpod.top. Variables are not inherited by an environment: the same ones.
 [env.production]
@@ -27,6 +34,8 @@ routes = [{ pattern = "dsh.webpod.top", custom_domain = true }]
 
 [env.production.vars]
 EXEC_ORIGINS = "https://webpodexec.top https://exec.webpod.top"
+PROXY_GIT_HOSTS = ""
+GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
 
 # Staging: a Worker of its own on dsh-staging.webpod.top (webpod.top's site, as the same-site execution origin
 # exec.webpod.top requires) and on workers.dev.
@@ -37,3 +46,5 @@ routes = [{ pattern = "dsh-staging.webpod.top", custom_domain = true }]
 
 [env.staging.vars]
 EXEC_ORIGINS = "https://webpodexec.top https://exec.webpod.top"
+PROXY_GIT_HOSTS = ""
+GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"

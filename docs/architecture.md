@@ -54,6 +54,14 @@ The keys are set in DeepSeek Harness's own screens, which reach the vault throug
 
 What this keeps, and what it does not: a key is in the page's origin only (`dsh.webpod.top`'s IndexedDB, encrypted under a key that cannot be exported), never in the pod's file system (OPFS) or in a process's environment. So the agent's commands do not see it, and neither does a WebCode attached to the pod or a copy of a folder opened in WebCode. The Host itself reads it for each request, as on a desktop. Clearing the site's data deletes it.
 
+## GitHub sign-in and git's remotes
+
+`packages/github` signs the user in to GitHub and gives git in the pod that account ([its README](../packages/github/README.md)). The Host half registers the account with DeepSeek Harness's connector account registry, which shows it on the Plugins page, and the Client half adds a Settings page, GitHub, with the same section. Signing in is GitHub's device code flow: the Host asks the site's `/_auth/github/` (`deploy/src/auth.js`, a copy of WebCode's, with the site's OAuth app, `GITHUB_CLIENT_ID`) for a code, the user enters it at `github.com/login/device`, and the token goes into the page's vault as a credentials record (`webdsh-github/account`), never into the pod's files. The page tells the Host where that is (`WEBDSH_GITHUB_AUTH`, `src/host.ts`): its own origin's when served over HTTPS, else the deployed site's (the Host runs in the pod, whose loopback is not the dev server's); `VITE_WEBDSH_GITHUB_AUTH` names another.
+
+git gets the account through a credential helper for `https://github.com`, a node script in `~/.webdsh` that git's global config names: it asks the Host over a unix socket, and the Host reads the token from the vault for that request. Signing in also sets git's `user.name` and `user.email` where the user has not set them. A WebCode opened on the pod runs git in the pod with the same config, so its Source Control pushes with the account too.
+
+github.com's, gitlab.com's and bitbucket.org's git endpoints send no CORS headers, and the pod's git makes its requests with the browser's `fetch()`. So the page routes those hosts through the site's CORS proxy (`network` boot option, `src/network.ts`; `/_proxy`, `deploy/src/proxy/`, a copy of WebCode's: git's smart HTTP only, for the execution origins, `EXEC_ORIGINS`). `VITE_WEBDSH_PROXY` names another proxy, or `off`; `VITE_WEBDSH_PROXY_GIT_HOSTS` other hosts (the Worker's `PROXY_GIT_HOSTS`). The dev server serves `/_proxy` too (`vite.config.ts`, `gitProxy`), for the dev execution origins.
+
 ## The carrier
 
 The Host's web application authenticates the Client with a cookie: its launch URL (`/?token=`) answers with a session cookie, which every request and WebSocket of the Client then carries.

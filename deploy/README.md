@@ -5,7 +5,7 @@ in WebPod's execution origins and its previews on WebPod's preview origin, share
 
 | Origin | What | Where |
 |---|---|---|
-| Site | The page (`web/`'s build), the web frontend's files, the packed Host tree under `/dsh/` (`pack/pack.mjs`) | `https://dsh.webpod.top` (Worker `webdsh`, a Custom Domain); this directory |
+| Site | The page (`web/`'s build), the web frontend's files, the packed Host tree under `/dsh/` (`pack/pack.mjs`); the pod's CORS proxy for git (`/_proxy`) and GitHub's device code flow (`/_auth/github`) | `https://dsh.webpod.top` (Worker `webdsh`, a Custom Domain); this directory |
 | Execution | The pod's frame (engine, FS, net and host-exec Workers) | `https://webpodexec.top/webpod/v<version>/` (webpodjs/webpod-exec); in Safari and on iPhone and iPad `https://exec.webpod.top/webpod/v<version>/` (webpod.top's site, the same Worker) |
 | Previews | Forwarded ports (`pod.net.expose`, the open_preview tool) | `https://<id>.webpodsandbox.top`, the SDK's default (webpodjs/webpod-sandbox) |
 | WebCode | "Open a copy in WebCode" (`packages/open-in-webcode`) | `https://code.webpod.top` |
@@ -38,6 +38,13 @@ The page's own headers are the Worker's (`src/worker.js`): they depend on the br
 - **Not stored**: the page has `Cache-Control: no-store`, so WebKit keeps it in no back-forward cache, frozen with its
   pod open.
 
+## git's proxy and GitHub sign-in
+
+The Worker answers two more routes (`run_worker_first`), both runtime-neutral copies of WebCode's (`src/auth.js`, `src/proxy/`), which the dev server serves too:
+
+- **`/_proxy/v1/fetch`**: the pod's CORS proxy (WebPod's CORS proxy protocol), for git's smart HTTP only (`GET <repo>/info/refs?service=git-upload-pack|git-receive-pack`, `POST <repo>/git-upload-pack|git-receive-pack`) over https to the hosts of `PROXY_GIT_HOSTS` (empty: github.com, gitlab.com, bitbucket.org); anything else is 403. It answers the Origins of `EXEC_ORIGINS` only, where the pods' net Workers make their requests. git's `Authorization` for a remote (the GitHub sign-in's token, through git's credential helper) goes through it to that remote and only there; cookies do not. The Worker keeps and logs nothing: a deployment should not turn on request header logging (Workers Logs or Logpush with headers), or the credentials would be in those logs. A GET without credentials that GitHub refuses for its rate (429, from the Worker's shared addresses) is asked again, twice at most, and then answered as GitHub's 401 challenge, so that git asks for credentials.
+- **`/_auth/github/login/device/code`** and **`/_auth/github/login/oauth/access_token`**: GitHub's device code flow (`POST`, with CORS for any origin: the Host calls it from the execution origin), with the client id of `GITHUB_CLIENT_ID` in place of the request's. The device code flow needs no client secret. Empty, the routes answer 503 and the GitHub sign-in says it is not configured. `wrangler.toml` names WebCode's OAuth app for now; a deployment can register its own (a GitHub OAuth app with the device flow enabled) and set its client id.
+
 ## The Host tree and caching
 
 - What a path with a content hash names never changes, and is cached for good (`Cache-Control: public,
@@ -56,8 +63,8 @@ The page's own headers are the Worker's (`src/worker.js`): they depend on the br
   get them (404). The page then asks to be reloaded (`web/src/stale.ts`), as it does when a chunk of its own build is
   gone (Vite's `vite:preloadError`).
 - The site has no other paths: the web frontend has no routes of its own (no history API; a session is the page's
-  state), and the Host's paths (`/api`, `/plugins`, `/connect`, ...) are the service worker's (`web/src/routes.ts`). Any
-  other path is 404.
+  state), and the Host's paths (`/api`, `/plugins`, `/connect`, ...) are the service worker's (`web/src/routes.ts`). Besides
+  `/_proxy` and `/_auth/github` (above), any other path is 404.
 
 ## Storage
 

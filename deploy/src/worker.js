@@ -1,6 +1,10 @@
 // WebDSH's site's Worker (README.md). The page's files are static assets, answered before this Worker runs with the
 // headers of _headers; the Worker answers the page itself (/ and /index.html), whose isolation depends on the browser,
-// and 404 and 405 otherwise.
+// the pod's CORS proxy under /_proxy (git's smart HTTP to github.com, gitlab.com and bitbucket.org), GitHub's device
+// code flow under /_auth/github (the GitHub sign-in, packages/github), and 404 and 405 otherwise.
+import { handleGitHubAuth } from "./auth.js";
+import { handleCorsProxy } from "./proxy/cors-proxy.js";
+import { gitRequests, hostsOf } from "./proxy/git.js";
 
 /** The first Chromium with Document-Isolation-Policy (on desktop). */
 const DIP_CHROMIUM = 137;
@@ -69,6 +73,11 @@ const PLAIN = { "Content-Type": "text/plain", "Cache-Control": "no-cache", "Cros
 
 export default {
   async fetch(req, env) {
+    // (the proxy answers the execution origins, where the pod's net Workers make its requests)
+    const proxy = await handleCorsProxy(req, { kinds: [gitRequests(hostsOf(env?.PROXY_GIT_HOSTS))], origins: originsOf(env?.EXEC_ORIGINS) });
+    if (proxy) return proxy;
+    const auth = await handleGitHubAuth(req, { clientId: env?.GITHUB_CLIENT_ID || undefined });
+    if (auth) return auth;
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD", ...PLAIN } });
     const { pathname } = new URL(req.url);
     if ((pathname === "/" || pathname === "/index.html") && env?.ASSETS) {
