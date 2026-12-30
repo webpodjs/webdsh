@@ -20,7 +20,7 @@ function load(): Record<string, any> {
       if (m === 'react') return React
       if (m === 'react/jsx-runtime') return jsxRuntime
       if (m === '@deepseek-ai/dsh-client-ui-primitives') {
-        return { Button, Menu: Passthrough, Tooltip: Passthrough, IconUploadOutlineRegular: Icon, IconDownloadOutlineRegular: Icon }
+        return { Button, Menu: Passthrough, Modal: Passthrough, Tooltip: Passthrough, IconUploadOutlineRegular: Icon, IconDownloadOutlineRegular: Icon }
       }
       throw new Error(`unexpected module ${m}`)
     })
@@ -58,8 +58,8 @@ describe.skipIf(!existsSync(bundle))('Client bundle', () => {
   it('registers the files page\'s actions, the import, the export, and the tree\'s menu entries', () => {
     const { slots, menus } = mount()
     expect(slots.map(s => s.spec.key ?? s.spec.name)).toEqual([
-      'sidebar.right.tab.files.actions', 'sidebar.workspaces.header.action', 'conversation.session.header.utilities',
-      'webdsh-transfer.upload', 'webdsh-transfer.download',
+      'sidebar.right.tab.files.actions', 'sidebar.workspaces.header.action', 'webdsh.workspace.source',
+      'conversation.session.header.utilities', 'webdsh-transfer.upload', 'webdsh-transfer.download',
     ])
     expect(menus.map(m => [m.id, m.target])).toEqual([['webdsh-transfer.directory', 'directory'], ['webdsh-transfer.file', 'file']])
   })
@@ -73,6 +73,11 @@ describe.skipIf(!existsSync(bundle))('Client bundle', () => {
     expect(render('sidebar.right.tab.files.actions', { absolutePath: '/workspace/app' })).toContain('download.folder')
     expect(render('sidebar.right.tab.files.actions', { absolutePath: '/srv', hostId: 'remote' })).toBe('')
     expect(render('sidebar.workspaces.header.action', { busy: false, addWorkspace: async () => true })).toContain('import')
+    // The new Session's Add workspace: a row for each import, drawn by the list's own row.
+    const row = ({ source, label }: { source: string; label: string }) => createElement('li', { 'data-source': source }, label)
+    const source = { listing: true, chosen: undefined, row, busy: false, onPicked: () => {}, onCancel: () => {}, onError: () => {} }
+    expect(render('webdsh.workspace.source', source)).toBe('<li data-source="webdsh-transfer.zip">source.zip</li>')
+    expect(render('webdsh.workspace.source', { ...source, listing: false })).toBe('')
     const session = (cwd: string | undefined) => ({ sessionId: 's1', useSessions: (select: (s: unknown) => unknown) => select({ byId: { s1: { cwd } } }) })
     expect(render('conversation.session.header.utilities', session('/workspace/app'))).toContain('export')
     expect(render('conversation.session.header.utilities', session(undefined))).toBe('')

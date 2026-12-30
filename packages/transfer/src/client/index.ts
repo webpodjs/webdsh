@@ -1,9 +1,9 @@
 /**
  * Page plugin: files between the user's machine and the page's pod. The files page uploads files and folders into the
  * folder it shows and downloads that folder as a ZIP file; its tree's menus do the same for a folder, and download a
- * file too large for the Client's own download. The workspace list imports a workspace from a ZIP file or a folder,
- * and the Session header exports the Session's folder as a ZIP file. Everything streams through the pod's files
- * (`globalThis.__WEBDSH__.pod`), one file at a time.
+ * file too large for the Client's own download. The workspace list imports a workspace from a ZIP file or a folder, as
+ * does the new Session's Add workspace, and the Session header exports the Session's folder as a ZIP file. Everything
+ * streams through the pod's files (`globalThis.__WEBDSH__.pod`), one file at a time.
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
@@ -16,9 +16,11 @@ import { canPickFolder } from './browser.ts'
 import { ExportWorkspace } from './ExportWorkspace.tsx'
 import { FilesActions, type TransferInjected } from './FilesActions.tsx'
 import { ImportWorkspace } from './ImportWorkspace.tsx'
+import { ImportWorkspaceSource } from './ImportWorkspaceSource.tsx'
 import { en, zh } from './locales.ts'
 import { joinPath } from './names.ts'
 import { pageFs } from './page-pod.ts'
+import type {} from './workspace-source.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'webdsh-transfer'
@@ -48,6 +50,10 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.slots.inject('sidebar.workspaces.header.action', () => ctx.slots.register({
     name: 'sidebar.workspaces.header.action', id: 'webdsh-transfer', locale: namespace, inject,
   }, ImportWorkspace)), 'webdsh-transfer.import')
+  // The new Session's Add workspace: after Clone from GitHub (10).
+  ctx.effect(() => ctx.slots.inject('webdsh.workspace.source', () => ctx.slots.register({
+    name: 'webdsh.workspace.source', id: 'webdsh-transfer', order: 20, locale: namespace, inject,
+  }, ImportWorkspaceSource)), 'webdsh-transfer.workspace-source')
   // Before Open in WebCode (-9).
   ctx.effect(() => ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
     name: 'conversation.session.header.utilities', id: 'webdsh-transfer', order: -10, locale: namespace, inject,

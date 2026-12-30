@@ -22,10 +22,10 @@ let last: { readonly input: HTMLInputElement; readonly resolve: (files: File[]) 
  * Open the browser's file picker. Call it from a click (or a menu selection) before anything else is awaited:
  * browsers open a picker only during a user's gesture.
  *
- * A pick that is cancelled answers no files at the next pick, not at the picker's `cancel` event, which not every
- * browser fires: nothing waits for the answer meanwhile, as a transfer starts only once it has files. The input stays
- * in the document until then too (empty once its files are read): Firefox's automation reads it again after its
- * `change` event.
+ * A pick that is cancelled answers no files at the picker's `cancel` event, or where the browser fires none, at the next
+ * pick: nothing but the new Session's Add workspace, which then offers Cancel, waits for the answer meanwhile, as a
+ * transfer starts only once it has files. The input stays in the document until then too (empty once its files are
+ * read): Firefox's automation reads it again after its `change` event.
  * @param options - `directory` picks a folder (its files, each with its `webkitRelativePath`), `accept` the types.
  * @returns the picked files, none when the picker was cancelled.
  */
@@ -47,6 +47,7 @@ export function pickFiles(options: { readonly directory?: boolean; readonly acce
       input.value = ''
       resolve(files)
     }, { once: true })
+    input.addEventListener('cancel', () => { resolve([]) }, { once: true })
     input.click()
   })
 }
