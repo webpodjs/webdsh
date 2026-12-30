@@ -57,7 +57,8 @@ Object.assign(globalThis, {
   embedderAsked: asked,
   // (a host-only pod on WebPod's execution origin, its files there, as its Vite plugin's bootPod({ guest: false }) boots one)
   embedderPod: () => (pod ??= Pod.boot({
-    ...podOptions({ origin }), guest: false, executionOrigin: EXEC + "sdk/exec-frame.html", persist: "embedder", isolation: "require",
+    // (no image: a host-only pod; podOptions' image is for one with Linux)
+    ...podOptions({ origin }), image: undefined, guest: false, executionOrigin: EXEC + "sdk/exec-frame.html", persist: "embedder", isolation: "require",
     engine: { fs: { url: EXEC + "fs-worker/worker.js", init: { podId: "embedder", imageUrl: null, workspace: { localPaths: [] }, shares: ["webpod-home", "webpod-tmp", "webpod-tools"] } }, net: { url: EXEC + "net-worker/worker.js" } },
     hostExec: { node: true, workerUrl: EXEC + "host-exec/worker.js", tree: EXEC + "host-exec/tree.bin" },
   })),

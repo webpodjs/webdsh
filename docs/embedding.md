@@ -8,7 +8,8 @@ Another site can show WebDSH on its pages: in an iframe, on a pod of the site's 
 import { bootPod } from "virtual:webpod";                         // WebPod's Vite plugin (or Pod.boot with its engine)
 import { embed, openOnPod, podOptions } from "@webdsh/sdk";
 
-// podOptions(): what WebDSH needs of the pod; guest "on-demand": Linux, which WebDSH boots when a command needs it
+// podOptions(): what WebDSH needs of the pod (node-fast's image, host processes); guest "on-demand": Linux, which
+// WebDSH boots when a command needs it
 const pod = await bootPod({ id: "my-app", guest: "on-demand", ...podOptions() });
 const dsh = await embed("dsh", {
   pod,                                                            // or a name: a pod of WebDSH's own

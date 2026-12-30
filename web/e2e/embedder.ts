@@ -29,7 +29,7 @@ function options(given: Given): EmbedOptions {
 const page = globalThis as unknown as Record<string, unknown>;
 page.embedderEvents = events;
 page.embedderAsked = asked;
-page.embedderPod = () => (pod ??= bootPod({ id: "embedder", image: "node-fast", guest: "on-demand", ...podOptions({ origin }) }) as unknown as Promise<Pod>);
+page.embedderPod = () => (pod ??= bootPod({ id: "embedder", guest: "on-demand", ...podOptions({ origin }) }) as unknown as Promise<Pod>);
 page.embedWebDSH = async (given: Given) => {
 	const o = options(given);
 	dsh = await embed("dsh", given.ownPod ? { ...o, pod: await (page.embedderPod as () => Promise<Pod>)() } : o);
