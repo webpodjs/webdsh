@@ -8,6 +8,13 @@ const HOST_PATH = /^\/(?:api|plugins|connect|open-in-app|inspector)(?:\/|$)/;
 const PARTITION = /^[0-9a-f]{16}[.-]/.test(self.location.hostname);
 const PARTITION_CSP = "frame-src 'none'; object-src 'none'";
 
+/** A response this worker makes: on a partition's host, with PARTITION_CSP (whatever made it: the Host, or an error). */
+function respond(body, init) {
+  const headers = new Headers(init.headers);
+  if (PARTITION) headers.append("Content-Security-Policy", PARTITION_CSP);
+  return new Response(body, { ...init, headers });
+}
+
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 // (a page that loaded past this worker, as a hard reload does, asks to be controlled: src/carrier.ts)
@@ -31,7 +38,7 @@ async function carrierClient(event) {
 async function forward(event) {
   const request = event.request;
   const client = await carrierClient(event);
-  if (!client) return new Response("no WebDSH page to reach the Host\n", { status: 503, headers: { "content-type": "text/plain" } });
+  if (!client) return respond("no WebDSH page to reach the Host\n", { status: 503, headers: { "content-type": "text/plain" } });
   const body = request.method === "GET" || request.method === "HEAD" ? null : await request.arrayBuffer();
   const headers = [];
   request.headers.forEach((value, name) => headers.push([name, value]));
@@ -45,15 +52,11 @@ async function forward(event) {
     });
     request.signal?.addEventListener("abort", () => { port.postMessage({ t: "cancel" }); port.close(); });
     port.onmessage = ({ data: m }) => {
-      if (m.t === "head") {
-        const headers = new Headers(m.headers);
-        if (PARTITION) headers.append("Content-Security-Policy", PARTITION_CSP);
-        resolve(new Response(m.nullBody ? null : stream, { status: m.status, statusText: m.statusText, headers }));
-      }
+      if (m.t === "head") resolve(respond(m.nullBody ? null : stream, { status: m.status, statusText: m.statusText, headers: m.headers }));
       else if (m.t === "data") controller.enqueue(new Uint8Array(m.chunk));
       else if (m.t === "end") { controller.close(); port.close(); }
       else if (m.t === "error") {
-        resolve(new Response(m.message + "\n", { status: 502, headers: { "content-type": "text/plain" } }));
+        resolve(respond(m.message + "\n", { status: 502, headers: { "content-type": "text/plain" } }));
         try { controller.error(new Error(m.message)); } catch {}
         port.close();
       }

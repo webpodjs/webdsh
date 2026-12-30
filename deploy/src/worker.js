@@ -45,15 +45,24 @@ export function isServedHost(hostname, host) {
 }
 
 /**
- * How the page is asked for: WebDSH's own page; on a host of a site's partition, `embed` (`?embed=1`: an iframe of
- * that site's page) or `site` (a tab of it, on that site's pod). WebDSH's own host is never framed: its storage is the
- * user's own.
+ * How the page is asked for: WebDSH's own page; on a host of a site's partition, `embed` (`?embed=1`, asked for as
+ * an iframe: `Sec-Fetch-Dest: iframe`) or `site` (anything else: a tab of it, on that site's pod; a top-level
+ * `?embed=1` too, and a request that does not say where it goes). WebDSH's own host is never framed: its storage is
+ * the user's own.
  */
-export function pageKind(url, host) {
+export function pageKind(url, host, dest) {
   const u = new URL(url);
   if (!isPartitionHost(u.hostname, host)) return "page";
-  return u.searchParams.get("embed") === "1" ? "embed" : "site";
+  return u.searchParams.get("embed") === "1" && dest === "iframe" ? "embed" : "site";
 }
+
+/**
+ * What every response on a host of a site's partition has but the embed's page (`pageHeaders`): no frames, no
+ * plugins. A tab of a partition is a page of webpod.top's site, as WebDSH's own, where a frame of the execution
+ * origin would be in the storage partition of the user's own pods; a script there can open any URL of its origin.
+ * (Not exported: a Worker's module exports nothing but handlers and functions.)
+ */
+const PARTITION_CSP = "frame-src 'none'; object-src 'none'";
 
 /**
  * The page's Content Security Policy: its scripts and styles are its own (the web frontend's, the Host's plugin
@@ -106,7 +115,7 @@ export function pageHeaders(req, origins, kind = "page") {
     // (a site's partition: its own storage only, never another's through the Storage Access API)
     ...(kind === "page" ? {} : { "Permissions-Policy": "storage-access=()" }),
     "Cache-Control": "no-store",
-    Vary: "Sec-CH-UA, Sec-CH-UA-Mobile, User-Agent",
+    Vary: "Sec-CH-UA, Sec-CH-UA-Mobile, User-Agent, Sec-Fetch-Dest",
   };
 }
 
@@ -116,24 +125,40 @@ export const originsOf = (value) => (value ?? "").split(/[\s,]+/).filter(Boolean
 // (its errors, 404s too, are no documents that could run anything: nosniff, and no content allowed)
 const PLAIN = { "Content-Type": "text/plain", "Cache-Control": "no-cache", "Cross-Origin-Resource-Policy": "same-origin", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'" };
 
+/** `response` with `csp` added to its Content-Security-Policy (a policy more: each one applies). */
+function withCsp(response, csp) {
+  const headers = new Headers(response.headers);
+  headers.append("Content-Security-Policy", csp);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 export default {
   async fetch(req, env) {
-    if (!isServedHost(new URL(req.url).hostname, env?.HOST)) return new Response("not found\n", { status: 404, headers: PLAIN });
-    // (the proxy answers the execution origins, where the pod's net Workers make its requests)
-    const proxy = await handleCorsProxy(req, { kinds: [gitRequests(hostsOf(env?.PROXY_GIT_HOSTS))], origins: originsOf(env?.EXEC_ORIGINS) });
-    if (proxy) return proxy;
-    const auth = await handleGitHubAuth(req, { clientId: env?.GITHUB_CLIENT_ID || undefined });
-    if (auth) return auth;
-    if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD", ...PLAIN } });
-    const { pathname } = new URL(req.url);
-    if ((pathname === "/" || pathname === "/index.html") && env?.ASSETS) {
-      const page = await env.ASSETS.fetch(new Request(new URL("/index.html", req.url), { method: req.method, headers: req.headers }));
-      if (page.ok) {
-        const headers = new Headers(page.headers);
-        for (const [k, v] of Object.entries(pageHeaders(req, originsOf(env.EXEC_ORIGINS), pageKind(req.url, env.HOST)))) headers.set(k, v);
-        return new Response(page.body, { status: page.status, headers });
-      }
-    }
-    return new Response("not found\n", { status: 404, headers: PLAIN });
+    const response = await answer(req, env);
+    // (on a site's partition, every response the Worker makes frames nothing, but the embed's page: it has its own)
+    const url = new URL(req.url);
+    if (!isPartitionHost(url.hostname, env?.HOST)) return response;
+    const embedPage = response.ok && (url.pathname === "/" || url.pathname === "/index.html") && pageKind(req.url, env?.HOST, req.headers.get("Sec-Fetch-Dest")) === "embed";
+    return embedPage ? response : withCsp(response, PARTITION_CSP);
   },
 };
+
+async function answer(req, env) {
+  if (!isServedHost(new URL(req.url).hostname, env?.HOST)) return new Response("not found\n", { status: 404, headers: PLAIN });
+  // (the proxy answers the execution origins, where the pod's net Workers make its requests)
+  const proxy = await handleCorsProxy(req, { kinds: [gitRequests(hostsOf(env?.PROXY_GIT_HOSTS))], origins: originsOf(env?.EXEC_ORIGINS) });
+  if (proxy) return proxy;
+  const auth = await handleGitHubAuth(req, { clientId: env?.GITHUB_CLIENT_ID || undefined });
+  if (auth) return auth;
+  if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed\n", { status: 405, headers: { Allow: "GET, HEAD", ...PLAIN } });
+  const { pathname } = new URL(req.url);
+  if ((pathname === "/" || pathname === "/index.html") && env?.ASSETS) {
+    const page = await env.ASSETS.fetch(new Request(new URL("/index.html", req.url), { method: req.method, headers: req.headers }));
+    if (page.ok) {
+      const headers = new Headers(page.headers);
+      for (const [k, v] of Object.entries(pageHeaders(req, originsOf(env.EXEC_ORIGINS), pageKind(req.url, env.HOST, req.headers.get("Sec-Fetch-Dest"))))) headers.set(k, v);
+      return new Response(page.body, { status: page.status, headers });
+    }
+  }
+  return new Response("not found\n", { status: 404, headers: PLAIN });
+}
