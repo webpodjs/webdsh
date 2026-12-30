@@ -5,13 +5,20 @@
 // (and the frame's parent is what the browser says it is), or the opener of the tab. Everything WebDSH keeps there is
 // that site's: its own pods and credentials are named after the key too.
 import { EmbedError, FEATURES, MESSAGES, parseGitHubSession, partitionKey, PROTOCOL } from "../../sdk/src/protocol.ts";
-import { pageMode, type Mode } from "./embedMode";
+import { pageMode, topIsOwnSite, type Mode } from "./embedMode";
 import { parseProvision, type Provision } from "./provisionConfig";
 
 export type { Mode } from "./embedMode";
 
 /** This page's mode. */
 export const mode: Mode = pageMode(location.hostname, new URLSearchParams(location.search), window.top !== window, __WEBDSH_SITE_HOSTS__);
+
+/**
+ * The frame's top-level page is of WebDSH's own site (`webpod.top`), where it does not start (embedMode.ts,
+ * topIsOwnSite): no connection is taken, no plain start.
+ */
+export const embeddedInOwnSite = mode.kind === "embed" && topIsOwnSite(location.hostname, location.ancestorOrigins);
+if (embeddedInOwnSite) console.error("[webdsh] embedded in a page of WebDSH's own site (" + location.ancestorOrigins[location.ancestorOrigins.length - 1] + "): it does not start there");
 
 /**
  * Whether `origin` is the parent's as the browser says it (`location.ancestorOrigins[0]`: Chromium, Safari), where
@@ -28,6 +35,7 @@ async function isPartitionParent(origin: string, key: string): Promise<boolean> 
  * (`location.ancestorOrigins[0]`) or, where it does not, the referrer.
  */
 export async function plainParentIsPartition(key: string): Promise<boolean> {
+	if (embeddedInOwnSite) return false;
 	const ancestors = location.ancestorOrigins;
 	let parent: string;
 	try {
@@ -226,6 +234,10 @@ export function connectParent(key: string): Promise<EmbedSession> {
 		addEventListener("message", async function onConnect(event) {
 			if (event.source !== window.parent || event.data?.type !== MESSAGES.embedConnect || !event.ports[0]) return;
 			const port = event.ports[0];
+			if (embeddedInOwnSite) {
+				refuse(port, new EmbedError("WebDSH does not start in a page of its own site", "EACCES"));
+				return;
+			}
 			if (!(await isPartitionParent(event.origin, key))) {
 				console.error("[webdsh] " + event.origin + " is not this partition's site: its connection is refused");
 				refuse(port, new EmbedError(event.origin + " is not this partition's site", "EACCES"));

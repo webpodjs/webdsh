@@ -1,5 +1,6 @@
 // How the page runs (embed.ts): WebDSH's own page, an iframe of another site's page, or a tab of a site's partition.
 import { PARTITION_KEY } from "../../sdk/src/protocol.ts";
+import { siteOf } from "./execOrigin.ts";
 
 /** How this page runs: WebDSH's own page; an iframe of another site's; a tab of a site's partition. */
 export type Mode =
@@ -30,4 +31,21 @@ export function pageMode(hostname: string, params: URLSearchParams, framed: bool
 	if (!key) return { kind: "page" };
 	if (framed && params.get("embed") === "1") return { kind: "embed", key, attach: params.get("attach") === "1", provision: params.get("provision") === "1" };
 	return { kind: "site", key };
+}
+
+/**
+ * Whether the frame's top-level page is of the frame's own site (`webpod.top` for `<key>-dsh.webpod.top`), by
+ * `location.ancestorOrigins`' last origin (`ancestors`): there, a frame of WebPod's execution origin would be in the
+ * storage partition of the user's own pods (browsers partition a frame's storage by the top-level site), so an embed
+ * does not start. Where the browser does not say (Firefox: no ancestorOrigins), false.
+ */
+export function topIsOwnSite(hostname: string, ancestors: ArrayLike<string> | undefined): boolean {
+	if (!ancestors?.length) return false;
+	let top: string;
+	try {
+		top = new URL(ancestors[ancestors.length - 1]).hostname;
+	} catch {
+		return false;
+	}
+	return siteOf(top) === siteOf(hostname);
 }
