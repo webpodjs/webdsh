@@ -17,14 +17,14 @@ test("partitionKey: the first 16 hex digits of the origin's SHA-256", async () =
 	assert.match(await partitionKey(""), /^[0-9a-f]{16}$/);
 });
 
-test("partitionOrigin: <key>-<host>, <key>.localhost on a loopback name; same scheme and port", () => {
-	assert.equal(partitionOrigin("https://dsh.webpod.top", "0123456789abcdef"), "https://0123456789abcdef-dsh.webpod.top");
-	assert.equal(partitionOrigin("https://dsh-staging.webpod.top/", "0123456789abcdef"), "https://0123456789abcdef-dsh-staging.webpod.top");
-	assert.equal(partitionOrigin("http://localhost:8090/", "0123456789abcdef"), "http://0123456789abcdef.localhost:8090");
-	assert.equal(partitionOrigin("http://app.localhost:8090/", "0123456789abcdef"), "http://0123456789abcdef.localhost:8090");
-	for (const o of ["http://127.0.0.1:8090", "http://[::1]:8090", "http://intranet"]) assert.throws(() => partitionOrigin(o, "0123456789abcdef"), EmbedError, o);
-	assert.throws(() => partitionOrigin("https://dsh.webpod.top", "nope"), EmbedError);
-	assert.throws(() => partitionOrigin("https://dsh.webpod.top", "0123456789ABCDEF"), EmbedError);
+test("partitionOrigin: the deployment's template with the key; an origin, https or http on a loopback name", () => {
+	assert.equal(partitionOrigin("https://{key}-dsh.webpodapps.top", "0123456789abcdef"), "https://0123456789abcdef-dsh.webpodapps.top");
+	assert.equal(partitionOrigin("https://{key}-dsh-staging.webpodapps.top/", "0123456789abcdef"), "https://0123456789abcdef-dsh-staging.webpodapps.top");
+	assert.equal(partitionOrigin("http://{key}.localhost:8090", "0123456789abcdef"), "http://0123456789abcdef.localhost:8090");
+	for (const tpl of ["https://dsh.webpodapps.top", "http://{key}-dsh.webpodapps.top", "https://x{key}.webpodapps.top", "https://{key}-dsh.webpodapps.top/path", "https://{key}-dsh.webpodapps.top?q", "not a url {key}", "https://a.example/{key}"]) {
+		assert.throws(() => partitionOrigin(tpl, "0123456789abcdef"), EmbedError, tpl);
+	}
+	assert.throws(() => partitionOrigin("https://{key}-dsh.webpodapps.top", "nope"), EmbedError);
 });
 
 test("parseGitHubSession: a session, null, undefined; anything else EINVAL", () => {
@@ -40,15 +40,26 @@ test("parseGitHubSession: a session, null, undefined; anything else EINVAL", () 
 	for (const v of bad) assert.throws(() => parseGitHubSession(v), (e: EmbedError) => e.code === "EINVAL", JSON.stringify(v));
 });
 
-test("embedUrl: this site's partition, ?embed=1, with attach=1 for a pod of the page's, pod= for one of WebDSH's own", async () => {
-	const g = globalThis as { location?: unknown };
+test("embedUrl: this site's partition, where the deployment says (its /_partitions); ?embed=1, attach=1 for a pod of the page's, pod= for one of WebDSH's own", async () => {
+	const g = globalThis as { location?: unknown; fetch: typeof fetch };
+	const fetched: string[] = [];
+	const realFetch = g.fetch;
 	g.location = { origin: "https://example.com" };
+	g.fetch = (async (url: URL) => {
+		fetched.push(String(url));
+		const template = url.host === "localhost:8090" ? "http://{key}.localhost:8090" : url.host === "old.example" ? undefined : "https://{key}-dsh.webpodapps.top";
+		return template === undefined ? new Response("not found", { status: 404 }) : Response.json({ partitions: template });
+	}) as typeof fetch;
 	try {
-		assert.equal(await embedUrl(), "https://100680ad546ce6a5-dsh.webpod.top/?embed=1&provision=1");
+		assert.equal(await embedUrl(), "https://100680ad546ce6a5-dsh.webpodapps.top/?embed=1&provision=1");
 		assert.equal(await embedUrl({ origin: "http://localhost:8090", pod: { share: () => { throw new Error(); } } }), "http://100680ad546ce6a5.localhost:8090/?embed=1&attach=1");
-		assert.equal(await embedUrl({ pod: "docs" }), "https://100680ad546ce6a5-dsh.webpod.top/?embed=1&provision=1&pod=docs");
+		assert.equal(await embedUrl({ pod: "docs" }), "https://100680ad546ce6a5-dsh.webpodapps.top/?embed=1&provision=1&pod=docs");
+		assert.deepEqual(fetched, ["https://dsh.webpod.top/_partitions", "http://localhost:8090/_partitions", "https://dsh.webpod.top/_partitions"]);
+		// (a deployment without partitions: ENOSYS)
+		await assert.rejects(embedUrl({ origin: "https://old.example" }), (e: EmbedError) => e.code === "ENOSYS");
 	} finally {
 		delete g.location;
+		g.fetch = realFetch;
 	}
 });
 

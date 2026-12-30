@@ -122,6 +122,26 @@ function gitProxy(): Plugin {
   };
 }
 
+/**
+ * Where the sites' partitions are (/_partitions, for the SDK), as the site's Worker says (deploy/src/worker.js): locally
+ * <key>.localhost on the server's port.
+ */
+function partitionsRoute(): Plugin {
+  const middleware: Connect.NextHandleFunction = (req, res, next) => {
+    if ((req.url ?? "").split("?")[0] !== "/_partitions") return next();
+    const port = (req.headers.host ?? "").split(":")[1];
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.end(JSON.stringify({ version: 1, partitions: "http://{key}.localhost" + (port ? ":" + port : "") }) + "\n");
+  };
+  return {
+    name: "webdsh:partitions",
+    configureServer(server) { server.middlewares.use(middleware); },
+    configurePreviewServer(server) { server.middlewares.use(middleware); },
+  };
+}
+
 export default defineConfig({
   server: { port: 8090 },
   preview: { port: 8090 },
@@ -129,9 +149,11 @@ export default defineConfig({
   build: { target: "es2022", assetsDir: "webdsh" },
   define: {
     __WEBDSH_DSH__: JSON.stringify(DSH),
-    // The hosts of WebDSH whose sites' partitions (<key>-<host>: src/embedMode.ts) the page is on: WEBDSH_SITE_HOSTS,
-    // comma-separated (the deployments', as deploy/wrangler.toml's HOST); <key>.localhost locally, whatever it says.
+    // The hosts of WebDSH (WEBDSH_SITE_HOSTS, comma-separated: the deployments', as deploy/wrangler.toml's HOST) and the
+    // domain of their sites' partitions (WEBDSH_PARTITION_DOMAIN: its PARTITION_DOMAIN): the partitions are
+    // <key>-<a host's first label>.<the domain> (src/embedMode.ts); <key>.localhost locally, whatever they say.
     __WEBDSH_SITE_HOSTS__: JSON.stringify((process.env.WEBDSH_SITE_HOSTS ?? "dsh.webpod.top,dsh-staging.webpod.top").split(/[\s,]+/).filter(Boolean)),
+    __WEBDSH_PARTITION_DOMAIN__: JSON.stringify(process.env.WEBDSH_PARTITION_DOMAIN ?? "webpodapps.top"),
     // A deployment's execution origin on WebDSH's own site (src/execOrigin.ts): WEBDSH_EXEC_SAME_SITE_URL, and where it
     // is used, WEBDSH_EXEC_SAME_SITE (webkit, the default; ios; all; none).
     __WEBDSH_EXEC_SAME_SITE__: JSON.stringify({ url: process.env.WEBDSH_EXEC_SAME_SITE_URL ?? "", where: process.env.WEBDSH_EXEC_SAME_SITE ?? "webkit" }),
@@ -147,5 +169,6 @@ export default defineConfig({
     dshFrontend(),
     dshTree(),
     gitProxy(),
+    partitionsRoute(),
   ],
 });

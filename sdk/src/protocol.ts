@@ -80,16 +80,40 @@ export async function partitionKey(origin: string): Promise<string> {
 export const PARTITION_KEY = /^[0-9a-f]{16}$/;
 
 /**
- * The origin of a site's partition of WebDSH at `origin`: its host's first label prefixed with the key,
- * `<key>-dsh.webpod.top` for `dsh.webpod.top` (one level of subdomains, as a wildcard certificate covers); on a
- * loopback name, `<key>.localhost`. On the same scheme and port. None for an IP address or a host of one label.
+ * The origin of a site's partition of WebDSH: `template`, the deployment's (its `/_partitions`: as
+ * `https://{key}-dsh.webpodapps.top`), with the site's key for `{key}`. The template must have `{key}` in its host
+ * and be an origin: https, or http on a loopback name.
  */
-export function partitionOrigin(origin: string, key: string): string {
+export function partitionOrigin(template: string, key: string): string {
 	if (!PARTITION_KEY.test(key)) throw new EmbedError("not a partition key: " + key, "EINVAL");
-	const url = new URL(origin);
+	let url: URL;
+	try {
+		url = new URL(template.replace("{key}", key));
+	} catch {
+		throw new EmbedError("not a partitions' origin: " + template, "EINVAL");
+	}
 	const host = url.hostname.toLowerCase();
-	const port = url.port ? ":" + url.port : "";
-	if (host === "localhost" || host.endsWith(".localhost")) return url.protocol + "//" + key + ".localhost" + port;
-	if (/^[\d.]+$/.test(host) || host.includes(":") || !host.includes(".")) throw new EmbedError("no partitions on " + host + ": a host name of two labels or more", "EINVAL");
-	return url.protocol + "//" + key + "-" + host + port;
+	const loopback = host === "localhost" || host.endsWith(".localhost");
+	if (!template.includes("{key}") || !host.startsWith(key) || (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) || url.origin + "/" !== url.href.replace(/\/?$/, "/")) {
+		throw new EmbedError("not a partitions' origin: " + template, "EINVAL");
+	}
+	return url.origin;
+}
+
+/**
+ * The origin of WebDSH's sites' partitions at `origin` (a deployment, as https://dsh.webpod.top), as it says
+ * (`/_partitions`): a template with `{key}` for a site's key.
+ */
+export async function partitions(origin: string): Promise<string> {
+	let template: unknown;
+	try {
+		const r = await fetch(new URL("/_partitions", origin), { credentials: "omit" });
+		if (!r.ok) throw new Error("HTTP " + r.status);
+		template = ((await r.json()) as { partitions?: unknown }).partitions;
+	} catch (e) {
+		throw new EmbedError("WebDSH at " + origin + " does not say where its sites' partitions are (" + ((e as Error)?.message ?? e) + ")", "ENOSYS");
+	}
+	if (typeof template !== "string") throw new EmbedError("WebDSH at " + origin + " has no sites' partitions", "ENOSYS");
+	partitionOrigin(template, "0000000000000000");
+	return template;
 }
