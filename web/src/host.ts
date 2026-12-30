@@ -3,15 +3,15 @@
 // launch URL and the index injections the Client's boot needs (host/webdsh-host.mjs).
 import type { Pod } from "@webpodjs/sdk";
 import profileTemplate from "../../packages/bundle/profile.json";
-import { serveCredentials, vault } from "./credentials";
+import { credentials as credentialStore, serveCredentials } from "./credentials";
 import { forwardOpenRequests } from "./editor";
 import type { TreeManifest } from "./hostTree";
 import { showReloadPrompt } from "./stale";
 
 /** The Host's port in the pod (dsh.json). */
 export const HOST_PORT = __WEBDSH_DSH__.port;
-/** The Host's origin, as the pod's processes and pod.fetch reach it. */
-export const HOST_ORIGIN = "http://127.0.0.1:" + HOST_PORT;
+/** The Host's origin on a port of the pod, as the pod's processes and pod.fetch reach it. */
+export const hostOrigin = (port: number) => "http://127.0.0.1:" + port;
 /** The Host's home ($HOME: its .dsh, profiles, sessions), in the pod's storage. */
 export const HOST_HOME = "/root";
 
@@ -68,19 +68,31 @@ async function initProfile(pod: Pod, profile: string): Promise<void> {
 /** The index injections for the page: the ones the Host said, or (DSH 0.4) the signed-in page's, from the Host. */
 export async function hostInjections(pod: Pod, ready: HostReady): Promise<unknown[]> {
 	if (!ready.injectionsPath) return ready.injections ?? [];
-	const r = await pod.fetch(HOST_ORIGIN + ready.injectionsPath);
+	const r = await pod.fetch(hostOrigin(ready.port) + ready.injectionsPath);
 	if (!r.ok) throw new Error("the Host refused the index injections: HTTP " + r.status);
 	return (await r.json()) as unknown[];
 }
 
-/** Starts the Host: resolves once it listens, with what it said. */
-export async function startHost(pod: Pod, manifest: TreeManifest, profile = DEFAULT_PROFILE): Promise<HostReady> {
+/**
+ * A port of the pod for the Host: `HOST_PORT`, else the next one nothing listens on (a pod of another page's may
+ * have a server there).
+ */
+export async function freeHostPort(pod: Pod): Promise<number> {
+	const taken = new Set((await pod.net.listening()).map((l) => l.port));
+	let port = HOST_PORT;
+	while (taken.has(port)) port++;
+	return port;
+}
+
+/** Starts the Host: resolves once it listens, with what it said. `port`: its port in the pod (default HOST_PORT). */
+export async function startHost(pod: Pod, manifest: TreeManifest, profile = DEFAULT_PROFILE, options: { port?: number; onExit?: () => void } = {}): Promise<HostReady> {
 	const t0 = performance.now();
-	const [credentials] = await Promise.all([vault, initProfile(pod, profile)]);
+	const port = options.port ?? HOST_PORT;
+	const [credentials] = await Promise.all([credentialStore, initProfile(pod, profile)]);
 	// Its credentials come from the page's vault over its IPC channel (credentials.ts), so the Host has one.
 	// WEBDSH_GITHUB_AUTH: GitHub's device code flow for the GitHub sign-in (packages/github).
 	const env = { HOME: HOST_HOME, WEBDSH_GITHUB_AUTH: githubAuthEndpoint(location) };
-	const p = pod.spawn("node", [manifest.prefix + "/webdsh-host.mjs", "--profile", profile, "--port", String(HOST_PORT)], { cwd: "/workspace", env, ipc: true });
+	const p = pod.spawn("node", [manifest.prefix + "/webdsh-host.mjs", "--profile", profile, "--port", String(port)], { cwd: "/workspace", env, ipc: true });
 	if (!p.ipc) {
 		void p.kill("SIGKILL");
 		throw new Error("the Host has no IPC channel: it did not start as a host process");
@@ -119,6 +131,7 @@ export async function startHost(pod: Pod, manifest: TreeManifest, profile = DEFA
 	void p.exit.then((e) => {
 		console.error("[webdsh] the Host exited:", JSON.stringify(e));
 		showReloadPrompt("stopped");
+		options.onExit?.();
 	}, () => {});
 	return r;
 }

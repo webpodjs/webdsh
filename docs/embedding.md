@@ -1,0 +1,71 @@
+# Embedding WebDSH
+
+Another site can show WebDSH on its pages: in an iframe, on a pod of the site's page or one of WebDSH's own, or in a tab of its own on the site's pod. The site gives WebDSH what it has: its pod, a GitHub account, a DSH profile and plugins, the credentials it provides. Sites are kept apart: what WebDSH keeps for one site (its pods, its credentials, its settings) is never another's, nor the user's own WebDSH's.
+
+`@webdsh/sdk` (`sdk/`) does it in a few lines:
+
+```js
+import { Pod } from "@webpodjs/sdk";
+import { embed, openOnPod, podOptions } from "@webdsh/sdk";
+
+const pod = await Pod.boot({ id: "my-app", ...podOptions() });   // podOptions(): what WebDSH needs of the pod
+const dsh = await embed("dsh", {
+  pod,                                                            // or a name: a pod of WebDSH's own
+  github: () => mySession(),                                      // { accessToken, scopes, account: { id, label } }, or null
+  credentials: { DEEPSEEK_API_KEY: () => fetchKeyFromMyServer() },
+  profile: { name: "acme", bundles: ["@acme/dsh-tools"], patch: "- id: schedule\n  disabled: true\n" },
+  plugins: [{ name: "@acme/dsh-tools", version: "1.2.0" }],
+});
+dsh.on("ready", () => console.log("the Client is up"));
+await dsh.setGitHub(rotated);                                     // a new token, or null
+button.onclick = () => openOnPod(pod, { github: mySession });     // WebDSH in a tab of its own, on the same pod
+```
+
+## Three ways
+
+| | WebDSH runs | Its pod | Cross-origin isolation |
+|---|---|---|---|
+| `embed(element, { pod })` | in an iframe (`/?embed=1&attach=1`) | the page's: a share of it (`pod.share()`, WebPod 0.8), the Host a host process there | none needed in the iframe: the pod runs in the page |
+| `embed(element)` (`pod`: a name, or none) | in an iframe (`/?embed=1&provision=1`) | WebDSH's own, `embed-<the site's partition key>-<name>`, in the site's partition | Chromium: none needed (Document-Isolation-Policy); elsewhere the page sends COOP and COEP, as for WebCode's embed |
+| `openOnPod(pod)` | in a tab of the site's partition, `https://<key>-dsh.webpod.top` | the page's, shared | Chromium only: the page keeps its opener (no `Cross-Origin-Opener-Policy: same-origin`) |
+
+A plain `<iframe src="https://dsh.webpod.top/?embed=1">`, without the SDK, starts at once on a pod of its own in the site's partition.
+
+## What the page gives
+
+- **Its pod** (`pod`): shared with `WEBDSH_ALLOW` (files, processes, the network, host processes' trees, Linux). WebDSH adds its Host tree at `/opt/dsh`, starts the Host (`$HOME` `/root`, its port 7860 or the next free one) and boots Linux when a command needs it. The pod stays the page's: `destroy({ deleteStorage: true })` is `EINVAL` there. When the iframe goes, or the page revokes the share, the Host ends.
+- **A GitHub account** (`github`): a session (`GitHubSession`), a function asked each time WebDSH loads, or `null` (no GitHub sign-in in WebDSH at all). WebDSH keeps it in memory only, as the GitHub plugin's account (`packages/github`): Settings, GitHub shows it, and git in the pod pushes with it through the credential helper. Signing out drops it and tells the page (`github.signout`); `setGitHub` gives another one (a rotated token). Undefined: WebDSH's own sign-in, in the site's partition.
+- **Credentials** (`credentials`): references by name (`DEEPSEEK_API_KEY`, ...), each a value or a function. WebDSH asks the page each time the Host needs one and keeps none; its screens show it as set and cannot change it.
+- **A profile** (`profile`): the DSH profile the Host boots (`name`, default `webdsh`), bundles stacked after WebDSH's own (`bundles`), and a patch layer (`patch`, cordis.patch.yml's YAML). The profile's manifest gets WebDSH's bundles first, the page's after them, and the patch as a bundle of its own, `webdsh-embed-config`, rewritten at each start; the user's own `cordis.patch.yml` in the profile still comes last, and bundles the user installed stay.
+- **Plugins** (`plugins`): packages installed into the profile's `node_modules` before the Host starts: from npm (`{ name, version, integrity? }`, its tarball checked against the registry's integrity), from a URL (`{ url, integrity? }`, https; its server answers CORS requests, as npm's registry does: the pod downloads it, with the browser's `fetch()`), or of files (`{ name, files }`). A plugin carries what it needs: dependencies besides DSH's own are not installed. One that is there already (the same version, URL or files) is left as it is.
+
+The page's start waits for what it gives: the iframe takes `config.apply` and `github.set`, then `pod.attach` or `start`.
+
+## Sites apart
+
+- **In an iframe** the browser keeps a frame's storage by the top-level site (Chrome, Firefox and Safari do by default): WebDSH's IndexedDB, Cache, service worker and its pods in the execution origin are that site's partition, apart from the user's WebDSH and from other sites'. On top of that, WebDSH names what it keeps after the site's **partition key**, the first 16 hex digits of the SHA-256 of its origin (`partitionKey`): its pods (`embed-<key>-<name>`) and its credential vault (`webdsh-credentials-<key>`). So even where the user turned partitioning off, an embed never opens the user's own pod or vault, or another site's. The embedding site is the top-level page's origin (`location.ancestorOrigins`), else the parent's (`document.referrer`).
+- **A tab** is a top-level page, which the browser does not partition: each site gets a host of its own, `<key>-dsh.webpod.top` (`<key>-dsh-staging.webpod.top` on staging, `<key>.localhost` on a dev server of `localhost`; sdk/'s `partitionOrigin`), a separate origin for every storage the browser has. The tab takes the attach message only from the origin whose key is its host's, and asks the user, once for that site, before it attaches: `<site> wants to open WebDSH on its pod`. A no is `EPERM`.
+- **The channel**: the iframe takes its port from `window.parent` only, the tab from `window.opener`; the page posts to WebDSH's origin only. What comes from the page is checked (`EINVAL` otherwise): the GitHub session's form, package and profile names, plugin paths, sizes.
+
+## Whom WebDSH trusts there
+
+- On the page's pod, the page has all of it: the Host's files, its sessions, its processes, and the Host's own web application (`pod.fetch` with the pod's cookies). **What the user enters in WebDSH there is within the page's reach**, its API keys too: the iframe and the tab say so (`On <site>'s pod: keys entered here are within its reach`). A site should give its own keys with `credentials`.
+- A profile and plugins are code that the Host runs with all its rights: in a pod of WebDSH's own, they reach what the user entered in that site's partition, not more.
+- A GitHub token the page gives is the page's: git in the pod can get it (`git credential fill`), as on a desktop with a credential helper.
+- The agent runs with full access in the pod (no sandbox): on the page's pod, that is the page's pod.
+
+## The protocol
+
+WebCode's SDK speaks the same protocol, with `webcode` for `webdsh`.
+
+- **Handshake**: the iframe posts `{ type: "webdsh-embed-ready", version: 1, features }` to its parent; the parent answers `{ type: "webdsh-embed-connect", version: 1 }` with a `MessagePort`. A tab posts `webdsh-attach-ready` to its opener, which answers `{ type: "webdsh-attach", version: 1, github?, provision? }` with two ports, the share of its pod and the connection's, and gets `{ type: "webdsh-attach-result", error?, code? }` once the tab attached (or not).
+- **Features** (`features`): `pod.attach`, `github`, `config.profile`, `config.plugins`, `credentials`, `partition`. The SDK refuses what WebDSH does not list (`ENOSYS`).
+- **Messages on the port**: requests `{ id, method, params }`, answers `{ id, result }` or `{ id, error: { message, code } }`, events `{ event, data }`. The page asks `config.apply({ profile?, plugins?, credentials? })`, `github.set(session | null)`, `pod.attach()` (with the share's port), `start()`, `destroy({ deleteStorage })`. WebDSH asks `credentials.get(name)`, and says `ready`, `host.exit`, `github.signout` and `error`; the SDK answers `github.request` (WebCode's) by giving the session again.
+- **Error codes**: `EINVAL`, `ENOSYS`, `EACCES` (not this partition's site), `EPERM` (the user said no), `EBUSY` (started already), `ETIMEDOUT`, `ECANCELED` (the tab was closed).
+
+## Code
+
+- `sdk/`: `@webdsh/sdk` (`src/index.ts`), the protocol's constants and checks (`src/protocol.ts`: `partitionKey`, `parseGitHubSession`).
+- `web/src/embed.ts` (the page's mode, `embedMode.ts`; the connection), `provision.ts` and `provisionConfig.ts` (the profile, the plugins), `embedUi.ts` (the consent and the notice), `credentials.ts` (the partition's vault, the overlay: `packages/credentials-browser/src/overlay.ts`), `main.ts` (the start).
+- `deploy/src/worker.js`: the embed's and the tab's headers; `deploy/wrangler.toml`: the partitions' routes.
+- Tests: `sdk/test`, `web/embed.test.ts`, `packages/credentials-browser/test/overlay.test.ts`, `deploy/test/worker.test.js`, `web/e2e/embed.spec.ts` (with `e2e/embedder.html`, a site's page).

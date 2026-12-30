@@ -84,6 +84,10 @@ The user's files reach the pod, and leave it, through the page, not the Host: [p
 
 DeepSeek Harness opens a file "in the system's text editor" with `xdg-open` on Linux: Settings' **Open settings file** (the profile's `cordis.patch.yml`) does. A pod has no desktop, so [packages/editor](../packages/editor/README.md) gives it an `xdg-open` of its own, in `~/.webdsh/bin`, first on the Host's `PATH`. The command asks the Host over a unix socket; the Host sends the page the file's path over its IPC channel, beside the credential requests (`src/host.ts`, `src/editor.ts`), and the page hands it to the editor's Client half as a `webdsh-editor:open` event. That half leaves Settings for the Session on screen and opens the file in an editor tab of its right Sidebar, which reads and writes it with `pod.fs`. A save of the settings document reaches the Host as any change of the file does. The agent's own `xdg-open <file>` opens a file there too.
 
+## Embedded
+
+Another site's page can embed WebDSH ([embedding.md](embedding.md)): in an iframe (`?embed=1`) or a tab of that site's partition (`<key>-dsh.webpod.top`), driven over a `MessagePort` (`src/embed.ts`). There the pod is the embedding page's (`Pod.attach` of the share it gives: the Host tree, the Host and its tools go into that pod) or one of WebDSH's own named after the site's partition key, the vault is the partition's (`webdsh-credentials-<key>`), and what the site gives is an overlay over it, in memory: its credentials, asked for each time, and its GitHub session as the GitHub plugin's account record. Its profile and plugins are written into the pod before the Host starts (`src/provision.ts`).
+
 ## The page's globals
 
 `globalThis.__WEBDSH__ = { pod, githubSession }`: the pod (a promise of it), for WebDSH's own Client plugins (previews, ports, Open in WebCode, uploads and downloads), and `githubSession()`, the GitHub plugin's account as a session (`src/github.ts`, read from the vault when called), which Open in WebCode hands to WebCode's tab on the pod. Scripts of the page's origin can use the vault anyway; nothing of the pod's can reach either.

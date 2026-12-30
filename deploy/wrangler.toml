@@ -30,7 +30,12 @@ GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
 [env.production]
 name = "webdsh"
 workers_dev = false
-routes = [{ pattern = "dsh.webpod.top", custom_domain = true }]
+# Sites' partitions (<key>-dsh.webpod.top, docs/embedding.md): webpod.top's proxied wildcard DNS record (*), under
+# Universal SSL's *.webpod.top.
+routes = [
+  { pattern = "dsh.webpod.top", custom_domain = true },
+  { pattern = "*-dsh.webpod.top/*", zone_name = "webpod.top" },
+]
 
 [env.production.vars]
 EXEC_ORIGINS = "https://webpodexec.top https://exec.webpod.top"
@@ -42,7 +47,10 @@ GITHUB_CLIENT_ID = "Ov23limKQr0p5Njf9He6"
 [env.staging]
 name = "webdsh-staging"
 workers_dev = true
-routes = [{ pattern = "dsh-staging.webpod.top", custom_domain = true }]
+routes = [
+  { pattern = "dsh-staging.webpod.top", custom_domain = true },
+  { pattern = "*-dsh-staging.webpod.top/*", zone_name = "webpod.top" },
+]
 
 [env.staging.vars]
 EXEC_ORIGINS = "https://webpodexec.top https://exec.webpod.top"

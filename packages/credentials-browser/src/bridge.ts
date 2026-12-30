@@ -5,7 +5,7 @@
  */
 
 import { CHANNEL, isMessage, PROTOCOL_VERSION, type Message, type Operations, type RequestMessage } from './protocol.ts'
-import type { Vault } from './vault.ts'
+import type { CredentialStore } from './overlay.ts'
 
 /** The page's end of one Host process's IPC channel. */
 export interface HostChannel {
@@ -18,11 +18,11 @@ type Handlers = { [Op in keyof Operations]: (...args: Operations[Op]['args']) =>
 
 /**
  * Serve one Host process's credential requests until the returned function is called or the process ends.
- * @param vault - the open vault.
+ * @param vault - the open vault, or an overlay of it.
  * @param channel - the Host process's IPC channel.
  * @returns the function that stops serving.
  */
-export function serveCredentials(vault: Vault, channel: HostChannel): () => void {
+export function serveCredentials(vault: CredentialStore, channel: HostChannel): () => void {
   const writer = {}
   const handlers: Handlers = {
     resolve: async ref => (await vault.resolve(ref)) ?? null,
