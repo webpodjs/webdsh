@@ -6,6 +6,7 @@
 //   needs the network), the patch, the credentials and the GitHub session the page gives; git's credential helper
 //   answers with that session.
 // - a tab of the site's partition (<key>-<WebDSH's host>; here <key>.localhost): the user is asked first, then it attaches.
+// - another site's frame in the site's page cannot drive the site's partition: its connection is refused.
 //
 // Served as deployed for Chromium (embed.ts, deploy/src/worker.js): the embedding page and WebDSH's are isolated by
 // Document-Isolation-Policy rather than COOP (the dev server sends COOP and COEP), the embed is a cross-origin resource.
@@ -32,8 +33,19 @@ test.afterEach(async ({}, info) => {
   if (info.status !== info.expectedStatus) await info.attach("console", { body: consoleLines.join("\n"), contentType: "text/plain" });
 });
 
-/** The pages as deployed for Chromium: Document-Isolation-Policy, no COOP; the embed a cross-origin resource. */
+/**
+ * The pages as deployed for Chromium: Document-Isolation-Policy, no COOP; the embed (and the tests' embedding page) a
+ * cross-origin resource. And the dev execution origin as WebPod's deployed one is: any app's pages may frame it (the
+ * dev server's lists its own two names, not the partitions').
+ */
 async function asDeployed(context: BrowserContext) {
+  await context.route((url) => url.port === "8092" && url.pathname.endsWith("/sdk/webpod-exec.json"), (route) => route.fulfill({ contentType: "application/json", headers: { "Cross-Origin-Resource-Policy": "cross-origin" }, body: JSON.stringify({ hosts: ["*"] }) }));
+  await context.route((url) => url.port === "8092" && url.pathname.endsWith("/sdk/exec-frame.html"), async (route) => {
+    const response = await route.fetch();
+    const headers = { ...response.headers() };
+    headers["content-security-policy"] = (headers["content-security-policy"] ?? "").replace(/frame-ancestors [^;]*/, "frame-ancestors *");
+    await route.fulfill({ response, headers });
+  });
   await context.route((url) => url.port === "8090" && (url.pathname === "/" || url.pathname === "/e2e/embedder.html"), async (route) => {
     // (a site's partition, <key>.localhost, which the browser takes for a loopback name and Node does not)
     const url = new URL(route.request().url());
@@ -42,7 +54,7 @@ async function asDeployed(context: BrowserContext) {
     delete headers["cross-origin-opener-policy"];
     headers["cross-origin-embedder-policy"] = "require-corp";
     headers["document-isolation-policy"] = "isolate-and-require-corp";
-    if (new URL(route.request().url()).searchParams.get("embed") === "1") headers["cross-origin-resource-policy"] = "cross-origin";
+    if (url.searchParams.get("embed") === "1" || url.pathname === "/e2e/embedder.html") headers["cross-origin-resource-policy"] = "cross-origin";
     await route.fulfill({ response, headers });
   });
 }
@@ -69,7 +81,8 @@ test("own pod: an iframe of another site boots WebDSH in that site's partition",
   await dismissDialogs(frame, page);
   await expect(frame.getByRole("button", { name: "New session" }).first()).toBeVisible({ timeout: 200_000 });
   await expect.poll(() => page.evaluate(() => (globalThis as unknown as { embedderEvents: { event: string }[] }).embedderEvents.map((e) => e.event))).toContain("ready");
-  const dsh = page.frames().find((f) => f.url().startsWith(DSH))!;
+  // (the frame is on the site's partition, <key>.localhost)
+  const dsh = page.frames().find((f) => new URL(f.url()).host === key(EMBEDDER) + ".localhost:8090")!;
   const databases = await dsh.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
   expect(databases).toContain("webdsh-credentials-" + key(EMBEDDER));
   expect(databases).not.toContain("webdsh-credentials");
@@ -138,4 +151,19 @@ test("a tab of the site's partition: the user is asked first, then it attaches t
   await site.addLocatorHandler(site.getByRole("dialog", { name: "Preview Notice" }).getByRole("button", { name: "Continue", exact: true }), (b) => b.click());
   await site.addLocatorHandler(site.getByRole("button", { name: "Configure later", exact: true }), (b) => b.click());
   await expect(site.getByRole("button", { name: "New session" }).first()).toBeVisible({ timeout: 200_000 });
+});
+
+test("another site's frame in the site's page: its connection to the site's partition is refused", async ({ page }) => {
+  await embedder(page);
+  // (a frame of another origin, x.localhost, in the site's page)
+  await page.evaluate((src) => new Promise<void>((resolve) => {
+    const iframe = document.createElement("iframe");
+    iframe.src = src;
+    iframe.onload = () => resolve();
+    document.body.append(iframe);
+  }), "http://x.localhost:8090/e2e/embedder.html");
+  const foreign = page.frames().find((f) => new URL(f.url()).host === "x.localhost:8090")!;
+  await foreign.waitForFunction(() => typeof (globalThis as Record<string, unknown>).embedderForeignConnect === "function");
+  const answer = await foreign.evaluate((src) => (globalThis as unknown as { embedderForeignConnect: (s: string) => Promise<string> }).embedderForeignConnect(src), "http://" + key(EMBEDDER) + ".localhost:8090/?embed=1&provision=1");
+  expect(answer).toBe("EACCES");
 });

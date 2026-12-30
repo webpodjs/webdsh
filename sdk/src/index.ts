@@ -306,9 +306,12 @@ class Connection {
 	}
 }
 
-/** The URL of WebDSH's frame. */
-export function embedUrl(options: { origin?: string; pod?: SharedPod | string } = {}): string {
-	const url = new URL("/", options.origin ?? DEFAULT_ORIGIN);
+/**
+ * The URL of WebDSH's frame in this page: on this site's partition of WebDSH (`<key>-dsh.webpod.top`), which takes
+ * its connection from a page of this origin only.
+ */
+export async function embedUrl(options: { origin?: string; pod?: SharedPod | string } = {}): Promise<string> {
+	const url = new URL("/", partitionOrigin(new URL(options.origin ?? DEFAULT_ORIGIN).origin, await partitionKey(location.origin)));
 	url.searchParams.set("embed", "1");
 	// (attach=1: on the page's pod, which it waits for; provision=1: on a pod of its own, once the page said start)
 	if (typeof options.pod === "object") url.searchParams.set("attach", "1");
@@ -327,14 +330,15 @@ export async function embed(element: HTMLElement | string, options: EmbedOptions
 	const target = typeof element === "string" ? document.getElementById(element) : element;
 	if (!target) throw new EmbedError("no element " + String(element));
 	if (typeof options.pod === "string" && !/^[\w.-]{1,40}$/.test(options.pod)) throw new EmbedError("pod: a name of letters, digits, ., _ and - (up to 40)", "EINVAL");
-	const origin = new URL(options.origin ?? DEFAULT_ORIGIN).origin;
+	const src = await embedUrl(options);
+	const origin = new URL(src).origin;
 	const iframe = document.createElement("iframe");
 	if (target.id) iframe.id = target.id;
 	iframe.title = "WebDSH";
 	iframe.allow = "cross-origin-isolated; clipboard-read; clipboard-write";
 	const size = (v: string | number | undefined, d: string) => (v === undefined ? d : typeof v === "number" ? v + "px" : v);
 	iframe.style.cssText = "border:0;width:" + size(options.width, "100%") + ";height:" + size(options.height, "600px");
-	iframe.src = embedUrl(options);
+	iframe.src = src;
 	const pod = typeof options.pod === "object" ? options.pod : undefined;
 	const connection = new Connection(options, pod);
 	let connected!: () => void, failed!: (e: Error) => void;

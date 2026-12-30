@@ -8,7 +8,7 @@ import { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
 import { clientConnected, installCarrier, podWebSocketFactory, signIn } from "./carrier";
 import { overlay, partition, useOverlay, vault, vaultDatabase } from "./credentials";
-import { connectOpener, connectParent, mode, type EmbedSession, type Start } from "./embed";
+import { connectOpener, connectParent, mode, plainParentIsPartition, type EmbedSession, type Start } from "./embed";
 import { askToAttach, showOnPodNotice } from "./embedUi";
 import { ACCOUNT_RECORD, accountRecord, githubSession } from "./github";
 import { DEFAULT_PROFILE, freeHostPort, HOST_HOME, hostInjections, hostOrigin, startHost } from "./host";
@@ -32,16 +32,19 @@ const SLOW_START_MS = 90_000;
  * Embedded in another site's page (embed.ts): the connection to it. In an iframe, the parent's; in a tab of a site's
  * partition, the opener's, which the user allows first. None on WebDSH's own page.
  */
-const session: Promise<EmbedSession> | undefined = mode.kind === "embed" ? connectParent() : mode.kind === "site" ? connectOpener(mode.key, askToAttach) : undefined;
+const session: Promise<EmbedSession> | undefined = mode.kind === "embed" ? connectParent(mode.key) : mode.kind === "site" ? connectOpener(mode.key, askToAttach) : undefined;
 session?.catch((e) => console.error("[webdsh] embedding:", e));
 /** The embedding page, once connected. */
 let peer: EmbedSession | undefined;
 void session?.then((s) => (peer = s), () => {});
 /**
  * What WebDSH starts with, embedded: what the page gave once it said start (or gave its pod); in a plain iframe (no
- * ?attach=1 or ?provision=1, no SDK), nothing, at once.
+ * ?attach=1 or ?provision=1, no SDK) of the partition's site, nothing, at once (in a frame of another site's, it
+ * waits for a connection, which only the partition's site can make).
  */
-const started: Promise<Start> | undefined = mode.kind === "embed" && !mode.attach && !mode.provision ? Promise.resolve({ provision: parseProvision({}) }) : session?.then((s) => s.started);
+const started: Promise<Start> | undefined = mode.kind === "embed" && !mode.attach && !mode.provision
+	? plainParentIsPartition(mode.key).then((plain) => (plain ? { provision: parseProvision({}) } : session!.then((s) => s.started)))
+	: session?.then((s) => s.started);
 
 /**
  * The pod: host processes first (the Host is one); Linux when a command needs it (guest "on-demand"); git's remotes
@@ -110,7 +113,7 @@ pod.then((p) => {
  * whose pod WebDSH runs on, where it is that site's.
  */
 if (mode.kind !== "page") useOverlay({
-	get provider() { return peer?.origin ?? (mode.kind === "embed" ? mode.embedder : "the site that opened this tab"); },
+	get provider() { return peer?.origin ?? "the site that embeds this page"; },
 	fetchReference: (ref) => peer ? peer.request("credentials.get", ref).then((v) => (typeof v === "string" ? v : null), () => null) : Promise.resolve(null),
 	onRecordWritten: (key, record) => { if (key === ACCOUNT_RECORD && record === null) peer?.emit("github.signout"); },
 });
