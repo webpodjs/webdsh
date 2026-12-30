@@ -6,4 +6,5 @@
 
 export * from './vault.ts'
 export * from './bridge.ts'
+export * from './overlay.ts'
 export * from './protocol.ts'

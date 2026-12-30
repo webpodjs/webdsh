@@ -4,15 +4,19 @@
 // the Host's index injections; then the gate opens. What needs no Host (the Client's own code and styles) loads
 // meanwhile.
 import { applyIndexInjections } from "@deepseek-ai/dsh-client-web/injections";
-import type { Pod } from "@webpodjs/sdk";
+import { Pod } from "@webpodjs/sdk";
 import { bootPod } from "virtual:webpod";
 import { clientConnected, installCarrier, podWebSocketFactory, signIn } from "./carrier";
-import { githubSession } from "./github";
-import { DEFAULT_PROFILE, HOST_ORIGIN, hostInjections, startHost } from "./host";
+import { overlay, partition, useOverlay, vault, vaultDatabase } from "./credentials";
+import { connectOpener, connectParent, mode, type EmbedSession, type Start } from "./embed";
+import { askToAttach, showOnPodNotice } from "./embedUi";
+import { ACCOUNT_RECORD, accountRecord, githubSession } from "./github";
+import { DEFAULT_PROFILE, freeHostPort, HOST_HOME, hostInjections, hostOrigin, startHost } from "./host";
 import { addHostTree, hostTreeComplete } from "./hostTree";
 import { networkOptions } from "./network";
-import { defaultPodId } from "./podId";
+import { defaultPodId, embedPodId } from "./podId";
 import { execution } from "./pods";
+import { applyProvision, parseProvision } from "./provision";
 import { hideReloadPrompt, isStaleBuild, showReloadPrompt } from "./stale";
 import { preinstallTools, registerTools } from "./tools";
 
@@ -25,11 +29,26 @@ const t0 = performance.now();
 const SLOW_START_MS = 90_000;
 
 /**
+ * Embedded in another site's page (embed.ts): the connection to it. In an iframe, the parent's; in a tab of a site's
+ * partition, the opener's, which the user allows first. None on WebDSH's own page.
+ */
+const session: Promise<EmbedSession> | undefined = mode.kind === "embed" ? connectParent() : mode.kind === "site" ? connectOpener(mode.key, askToAttach) : undefined;
+session?.catch((e) => console.error("[webdsh] embedding:", e));
+/** The embedding page, once connected. */
+let peer: EmbedSession | undefined;
+void session?.then((s) => (peer = s), () => {});
+/**
+ * What WebDSH starts with, embedded: what the page gave once it said start (or gave its pod); in a plain iframe (no
+ * ?attach=1 or ?provision=1, no SDK), nothing, at once.
+ */
+const started: Promise<Start> | undefined = mode.kind === "embed" && !mode.attach && !mode.provision ? Promise.resolve({ provision: parseProvision({}) }) : session?.then((s) => s.started);
+
+/**
  * The pod: host processes first (the Host is one); Linux when a command needs it (guest "on-demand"); git's remotes
  * through the site's CORS proxy (network.ts).
  */
-const pod: Promise<Pod> = bootPod({
-	id: params.get("pod") ?? defaultPodId(location.hostname),
+const ownPod = (id: string): Promise<Pod> => bootPod({
+	id,
 	image: "node-fast",
 	guest: "on-demand",
 	hostExec: { node: true },
@@ -37,6 +56,37 @@ const pod: Promise<Pod> = bootPod({
 	...networkOptions(),
 	...(execution.frame ? { executionOrigin: execution.frame } : {}),
 });
+
+/**
+ * The embedding page's pod, through the share it gave: the Host runs there. It cannot be shared again from here
+ * (Open in WebCode then copies the folder instead).
+ */
+async function attachedPod(s: EmbedSession, port: MessagePort): Promise<Pod> {
+	try {
+		const p = await Pod.attach(port);
+		Object.defineProperty(p, "share", { value: undefined });
+		s.settleAttach();
+		return p;
+	} catch (e) {
+		s.settleAttach(e);
+		throw e;
+	}
+}
+
+const pod: Promise<Pod> = (async () => {
+	if (!started) return ownPod(params.get("pod") ?? defaultPodId(location.hostname));
+	const { podPort } = await started;
+	if (podPort) return attachedPod(await session!, podPort);
+	if (mode.kind === "site") throw new Error("a tab of a site's partition runs on that site's pod only");
+	// (a pod of WebDSH's own, in the embedding site's partition, named after it)
+	const key = (await partition)!;
+	void session?.then((s) => s.onDeleteStorage = async () => {
+		await (await pod).dispose({ deleteStorage: true });
+		(await vault).close();
+		await new Promise((resolve) => Object.assign(indexedDB.deleteDatabase(vaultDatabase(key)), { onsuccess: resolve, onerror: resolve, onblocked: resolve }));
+	}, () => {});
+	return ownPod(embedPodId(key, params.get("pod")));
+})();
 pod.then((p) => {
 	log("pod up after " + Math.round(performance.now() - t0) + " ms");
 	// A command host processes cannot run (a native program, bash) is refused until Linux is up, which it boots: the
@@ -53,6 +103,26 @@ pod.then((p) => {
  * (docs/architecture.md, "The page's globals").
  */
 (globalThis as { __WEBDSH__?: unknown }).__WEBDSH__ = { pod, githubSession };
+
+/**
+ * What the embedding site provides, over the vault: the credentials it names (asked for each time the Host needs
+ * them), the GitHub session it gives (a record in memory; signing out of it is said to the site). And a notice of
+ * whose pod WebDSH runs on, where it is that site's.
+ */
+if (mode.kind !== "page") useOverlay({
+	get provider() { return peer?.origin ?? (mode.kind === "embed" ? mode.embedder : "the site that opened this tab"); },
+	fetchReference: (ref) => peer ? peer.request("credentials.get", ref).then((v) => (typeof v === "string" ? v : null), () => null) : Promise.resolve(null),
+	onRecordWritten: (key, record) => { if (key === ACCOUNT_RECORD && record === null) peer?.emit("github.signout"); },
+});
+void session?.then((s) => {
+	const github = (g: EmbedSession["github"]) => void overlay.then((o) => o?.provideRecord(ACCOUNT_RECORD, g === undefined ? undefined : g === null ? null : accountRecord(g)));
+	s.onGitHub(github);
+	if (s.github !== undefined) github(s.github);
+}, () => {});
+void started?.then(({ provision, podPort }) => {
+	void overlay.then((o) => o?.provideReferences(provision.credentials));
+	if (podPort) void session?.then((s) => showOnPodNotice(s.origin));
+}, () => {});
 
 /**
  * Another tab has the pod open: WebPod runs its host processes in that tab only (the tab that holds its workspace), and
@@ -73,19 +143,26 @@ const host = (async () => {
 	if (heldElsewhere(p)) await openElsewhere(p);
 	registerTools(p);
 	const manifest = await addHostTree(p);
-	const ready = await startHost(p, manifest, params.get("profile") ?? DEFAULT_PROFILE);
+	let profile = params.get("profile") ?? DEFAULT_PROFILE;
+	let port: number | undefined;
+	if (started) {
+		// (the embedding page's profile, plugins and patch, written before the Host reads them)
+		profile = await applyProvision(p, HOST_HOME, (await started).provision, DEFAULT_PROFILE);
+		if (p.attached) port = await freeHostPort(p);
+	}
+	const ready = await startHost(p, manifest, profile, { port, onExit: () => peer?.emit("host.exit") });
 	await signIn(p, ready.url);
-	return { pod: p, origin: HOST_ORIGIN, ready, injections: await hostInjections(p, ready) };
+	return { pod: p, origin: hostOrigin(ready.port), ready, injections: await hostInjections(p, ready) };
 })();
 host.catch(() => {});
 
 async function boot(): Promise<void> {
 	const carrier = installCarrier(host);
-	const { pod: p, injections } = await host;
+	const { pod: p, origin, injections } = await host;
 	(globalThis as { __DSH_TRANSPORT__?: unknown }).__DSH_TRANSPORT__ = {
-		// The page owns the Host: it runs in the pod this page booted.
+		// The page owns the Host: it runs in the pod this page booted (or attached to).
 		ownsHost: true,
-		streamBaseUrl: HOST_ORIGIN + "/",
+		streamBaseUrl: origin + "/",
 		createWebSocket: podWebSocketFactory(p),
 	};
 	await carrier;
@@ -108,9 +185,11 @@ const slow = setTimeout(() => showReloadPrompt("slow"), SLOW_START_MS);
 boot().then(() => {
 	clearTimeout(slow);
 	hideReloadPrompt();
+	peer?.emit("ready");
 }, (e) => {
 	clearTimeout(slow);
 	console.error("[webdsh]", e);
+	peer?.emit("error", { message: (e as Error)?.message ?? String(e), ...((e as { code?: string })?.code ? { code: (e as { code: string }).code } : {}) });
 	showReloadPrompt(isStaleBuild(e) ? "updated" : "failed");
 	gate.reject(e);
 });
