@@ -62,19 +62,21 @@ async function sessionAction(page: Page) {
     return typeof pod.share === "function";
   });
   test.skip(!shares, "the page's WebPod does not share its pods (WebPod 0.8.0)");
-  await choose.click();
   // (DSH 0.4's "Select folder"; 0.2's "Select Workspace Directory")
   const dialog = page.getByRole("dialog", { name: /^(?:Select folder|Select Workspace Directory)$/ });
-  // With a workspace already (the default one), the button opens a menu of them: its "Add workspace…"
+  // With a workspace already (the default one), the button opens a menu of them: its "Add workspace…". Without one,
+  // Add workspace's list of the ways to add one (packages/workspace-sources), whose first is the pod's folder dialog.
   const add = page.getByRole("menuitem", { name: "Add workspace…" });
-  await expect(add.or(dialog)).toBeVisible();
-  if (await add.isVisible()) {
-    await add.click();
-    // Add workspace lists the ways to add one (packages/workspace-sources): the pod's folder dialog is the first
-    const sources = page.getByRole("dialog", { name: "Add a workspace" });
-    await expect(sources.or(dialog)).toBeVisible();
-    if (await sources.isVisible()) await sources.getByRole("button").filter({ hasText: "Choose a folder of the pod" }).click();
-  }
+  const sources = page.getByRole("dialog", { name: "Add a workspace" });
+  const any = add.or(sources).or(dialog);
+  // (again, where a first-run dialog dismissed as it came closed the menu)
+  await expect(async () => {
+    if (!(await any.isVisible())) await choose.click();
+    await expect(any).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 60_000 });
+  if (await add.isVisible()) await add.click();
+  await expect(sources.or(dialog)).toBeVisible();
+  if (await sources.isVisible()) await sources.getByRole("button").filter({ hasText: "Choose a folder of the pod" }).click();
   await expect(dialog).toBeVisible();
   // Its listing first. The dialog can render again while the path is typed (as its listing renders, or once the
   // preview notice is gone), which leaves its text box; Edit path, the path and Enter again until the dialog's
