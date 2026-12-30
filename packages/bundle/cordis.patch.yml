@@ -63,6 +63,13 @@
     - id: webdsh-transfer
       name: '@webdsh/dsh-transfer'
 
+# The workspace surfaces' directory flows: the new Session's Add workspace lists
+# Choose a folder of the pod, Clone from GitHub and the imports; the others open
+# the in-app folder dialog. They stand for the directory picker chooser's below.
+- insert:
+    - id: webdsh-workspace-sources
+      name: '@webdsh/dsh-workspace-sources'
+
 # A text editor in the right Sidebar, and an xdg-open for the pod that opens
 # files in it: Settings' "Open settings file" edits the profile's patch there.
 - insert:
@@ -118,6 +125,22 @@
 
 - id: ui-open-in-app
   disabled: true
+
+# ── the directory picker: the in-app dialog, without the chooser ─────────
+#
+# The chooser resolves the native or the in-app dialog at boot, mounts its
+# backend and fills the workspace surfaces' directory flows (single slots)
+# with it. A pod has no display, so it always resolved the in-app one; the
+# flows are webdsh-workspace-sources' now, and the in-app backend (the
+# `ctx.directoryPicker` the folder dialog lists and creates folders through)
+# is a row of its own.
+
+- id: directory-picker
+  disabled: true
+
+- insert:
+    - id: directory-picker-browse
+      name: '@deepseek-ai/dsh-host-directory-picker-browse'
 
 # ── the DeepSeek account: API keys only ───────────────────────────────────
 #

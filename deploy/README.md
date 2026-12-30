@@ -33,7 +33,8 @@ The page's own headers are the Worker's (`src/worker.js`): they depend on the br
   gate in `index.html`, and the Host's index injections, which the page applies as it boots); `'unsafe-eval'` (the web
   frontend compiles code) and `'wasm-unsafe-eval'`; requests to the site (`connect-src 'self'`: the Host is
   reached through the pod, its HTTP through the service worker; the Host's own requests, to the model's API too, go
-  through the pod, in its execution origin); frames of the execution origins (`EXEC_ORIGINS` in
+  through the pod, in its execution origin), and to GitHub's REST API (`https://api.github.com`: the GitHub plugin's
+  repository list, which the page reads with the account's token); frames of the execution origins (`EXEC_ORIGINS` in
   `wrangler.toml`, the build's) and of the previews; no site frames the page (`frame-ancestors 'none'`). The zone's Web Analytics must not inject its beacon into the page's HTML (`static.cloudflareinsights.com`, refused by this policy; webpod.top's zone does it for `exec.webpod.top`'s frame today).
 - **Not stored**: the page has `Cache-Control: no-store`, so WebKit keeps it in no back-forward cache, frozen with its
   pod open.

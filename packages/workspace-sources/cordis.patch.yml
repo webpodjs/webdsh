@@ -1,0 +1,3 @@
+- insert:
+    - id: webdsh-workspace-sources
+      name: '@webdsh/dsh-workspace-sources'

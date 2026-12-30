@@ -1,16 +1,23 @@
-/** The GitHub Settings page: the account's section. */
+/** The GitHub Settings page: the account card, laid out as the other Settings sections. */
 import type { ReactNode } from 'react'
-import type { InjectFace, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type {} from '@deepseek-ai/dsh-client-ui-connector-account/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import { GitHubAccountCard, type AccountCardDeps } from './GitHubAccountCard.tsx'
+import type {} from './locales.ts'
+import css from './GitHubSettings.module.css'
 
-/** The page's props: the Factory renderer and the account's key. */
-export type GitHubSettingsProps = PropsRuntime<'settings.section'> & PropsRenderFactories & InjectFace<{ readonly account: string }>
+/** The page's props. */
+export type GitHubSettingsProps = PropsRuntime<'settings.section'> & PropsLocale<'webdshGitHub'> & AccountCardDeps
 
-/**
- * @param props - the Factory renderer and the account's key.
- * @returns the account's section (nothing until the Host lists the account).
- */
-export function GitHubSettings({ renderFactorySlot, account }: GitHubSettingsProps): ReactNode {
-  return renderFactorySlot('connector.account', { account, presentation: 'section' })
+/** @returns the GitHub section. */
+export function GitHubSettings({ account, resolveText, t }: GitHubSettingsProps): ReactNode {
+  return (
+    <section className={css.section}>
+      <div className={css.header}>
+        <h2 className={css.title}>GitHub</h2>
+        <p className={css.intro}>{t('section.intro')}</p>
+      </div>
+      <GitHubAccountCard account={account} resolveText={resolveText} t={t} />
+    </section>
+  )
 }
