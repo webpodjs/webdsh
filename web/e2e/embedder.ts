@@ -40,9 +40,13 @@ page.embedderReady = () => dsh!.ready.then(() => true);
 page.embedderSetGitHub = (s: Parameters<WebDSH["setGitHub"]>[0]) => dsh!.setGitHub(s).then(() => true);
 page.embedderDestroy = (deleteStorage: boolean) => dsh!.destroy({ deleteStorage }).then(() => true, (e: Error & { code?: string }) => e.code ?? e.message);
 page.embedderOpenOnPod = async (given: Given) => {
-	const tab = await openOnPod(await (page.embedderPod as () => Promise<Pod>)(), options(given));
-	tab.on("ready", (data) => events.push({ event: "tab.ready", data }));
-	return true;
+	try {
+		const tab = await openOnPod(await (page.embedderPod as () => Promise<Pod>)(), options(given));
+		tab.on("ready", (data) => events.push({ event: "tab.ready", data }));
+		return true;
+	} catch (e) {
+		return (e as { code?: string }).code ?? String(e);
+	}
 };
 
 /**

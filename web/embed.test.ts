@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { pageMode, partitionOfHost } from "./src/embedMode.ts";
 import { embedPodId } from "./src/podId.ts";
-import { matchesIntegrity, parseProvision } from "./src/provisionConfig.ts";
+import { hasClientHalf, matchesIntegrity, parseProvision } from "./src/provisionConfig.ts";
 
 const q = (s: string) => new URLSearchParams(s);
 
@@ -69,4 +69,12 @@ test("matchesIntegrity: Subresource Integrity's form, as npm's", async () => {
 	assert.equal(await matchesIntegrity(data, "sha256-" + createHash("sha256").update(data).digest("base64")), true);
 	assert.equal(await matchesIntegrity(new TextEncoder().encode("another"), integrity), false);
 	assert.equal(await matchesIntegrity(data, "md5-x"), false);
+});
+
+test("hasClientHalf: dsh.client, or a ./client export", () => {
+	assert.equal(hasClientHalf({ name: "x", dsh: { bundle: { patch: "./p.yml" }, client: { platform: "web" } } }), true);
+	assert.equal(hasClientHalf({ name: "x", exports: { ".": "./lib/index.js", "./client": "./lib/client.js" } }), true);
+	assert.equal(hasClientHalf({ name: "x", exports: { "./client/index.js": "./c.js" } }), true);
+	assert.equal(hasClientHalf({ name: "x", dsh: { bundle: { patch: "./p.yml" } }, exports: { ".": "./lib/index.js" } }), false);
+	assert.equal(hasClientHalf({ name: "x", exports: "./lib/index.js" }), false);
 });

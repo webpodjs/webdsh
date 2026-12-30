@@ -150,7 +150,10 @@ const host = (async () => {
 	let port: number | undefined;
 	if (started) {
 		// (the embedding page's profile, plugins and patch, written before the Host reads them)
-		profile = await applyProvision(p, HOST_HOME, (await started).provision, DEFAULT_PROFILE);
+		// (in a tab of a site's partition, Host plugins only: the tab runs none of the site's browser code)
+		const provided = applyProvision(p, HOST_HOME, (await started).provision, DEFAULT_PROFILE, { hostOnly: mode.kind === "site" });
+		void provided.then(() => session?.then((s) => s.settleProvision()), (e) => session?.then((s) => s.settleProvision(e)));
+		profile = await provided;
 		if (p.attached) port = await freeHostPort(p);
 	}
 	const ready = await startHost(p, manifest, profile, { port, onExit: () => peer?.emit("host.exit") });

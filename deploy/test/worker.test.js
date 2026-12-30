@@ -51,6 +51,9 @@ test("the page: isolated by Document-Isolation-Policy in Chromium 137+ on deskto
 
 test("anything else: 404; methods other than GET and HEAD: 405", async () => {
   assert.equal((await get("/nothing")).status, 404);
+  // (no document that could run anything)
+  assert.equal((await get("/nothing")).headers.get("Content-Security-Policy"), "default-src 'none'; frame-ancestors 'none'");
+  assert.equal((await get("/nothing")).headers.get("X-Content-Type-Options"), "nosniff");
   assert.equal((await get("/", {}, "HEAD")).status, 200);
   const post = await get("/", {}, "POST");
   assert.equal(post.status, 405);
@@ -118,5 +121,9 @@ test("a tab of a site's partition: no COOP (it keeps its opener), never framed",
     assert.equal(r.headers.get("Cross-Origin-Resource-Policy"), "same-origin");
     assert.equal(r.headers.get("Permissions-Policy"), "storage-access=()");
     assert.match(r.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
+    // (no frames: not the execution origins, whose storage there would be the user's own pods', nor previews)
+    assert.match(r.headers.get("Content-Security-Policy"), /frame-src 'none'/);
+    assert.doesNotMatch(r.headers.get("Content-Security-Policy"), /webpodexec|webpodsandbox/);
   }
+  assert.match((await at(K + "-dsh.webpod.top", "/?embed=1", { "User-Agent": CHROME })).headers.get("Content-Security-Policy"), /frame-src https:\/\/webpodexec\.top/);
 });

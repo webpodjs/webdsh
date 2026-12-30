@@ -62,8 +62,11 @@ export function pageKind(url, host) {
  * GitHub's REST API (the GitHub plugin's repository list, read with the account's token); its
  * frames are the execution
  * origins (`origins`: EXEC_ORIGINS) and the previews; no site frames it, but any site frames an embed (`framed`).
+ * No frames at all (`frames` false) in a tab of a site's partition: it is a page of webpod.top's site, as WebDSH's own,
+ * so a frame of the execution origin there (or in a preview there) would be in the storage partition of the user's own
+ * pods; and the tab needs none (it boots no pod: it attaches to the site's).
  */
-export function pageCsp(origins, framed = false) {
+export function pageCsp(origins, framed = false, frames = true) {
   return [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
@@ -72,7 +75,7 @@ export function pageCsp(origins, framed = false) {
     "font-src 'self' data:",
     "connect-src 'self' https://api.github.com",
     "worker-src 'self' blob:",
-    `frame-src ${[...origins, "https://*.webpodsandbox.top"].join(" ")}`,
+    frames ? `frame-src ${[...origins, "https://*.webpodsandbox.top"].join(" ")}` : "frame-src 'none'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -99,7 +102,7 @@ export function pageHeaders(req, origins, kind = "page") {
     "Cross-Origin-Embedder-Policy": "require-corp",
     "Cross-Origin-Resource-Policy": kind === "embed" ? "cross-origin" : "same-origin",
     "X-Content-Type-Options": "nosniff",
-    "Content-Security-Policy": pageCsp(origins, kind === "embed"),
+    "Content-Security-Policy": pageCsp(origins, kind === "embed", kind !== "site"),
     // (a site's partition: its own storage only, never another's through the Storage Access API)
     ...(kind === "page" ? {} : { "Permissions-Policy": "storage-access=()" }),
     "Cache-Control": "no-store",
@@ -110,7 +113,8 @@ export function pageHeaders(req, origins, kind = "page") {
 /** EXEC_ORIGINS: origins separated by spaces or commas. */
 export const originsOf = (value) => (value ?? "").split(/[\s,]+/).filter(Boolean);
 
-const PLAIN = { "Content-Type": "text/plain", "Cache-Control": "no-cache", "Cross-Origin-Resource-Policy": "same-origin" };
+// (its errors, 404s too, are no documents that could run anything: nosniff, and no content allowed)
+const PLAIN = { "Content-Type": "text/plain", "Cache-Control": "no-cache", "Cross-Origin-Resource-Policy": "same-origin", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'" };
 
 export default {
   async fetch(req, env) {
