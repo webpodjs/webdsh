@@ -34,7 +34,9 @@ const READY_TIMEOUT = 30_000;
  * commands host processes cannot run), host processes (the Host is WebPod's host node, whatever the image), the pod
  * handed out once host processes run, and git's remotes through WebDSH's CORS proxy at `origin` (which answers the
  * execution origins its deployment lists). Linux itself is the page's to give: WebDSH boots it when a command needs it
- * if the pod has one to boot (`guest: "on-demand"`); a page's own `image`, after these, is the pod's.
+ * if the pod has one to boot (`guest: "on-demand"`); a page's own `image`, after these, is the pod's. The image is a
+ * name: `bootPod` resolves it to the plugin's copy, a bare `Pod.boot` in its execution origin from WebPod 0.8.2 on
+ * (before, a label only: give `engine` with the image's URLs).
  */
 export function podOptions(options: { origin?: string } = {}): { image: "node-fast"; hostExec: { node: true }; waitFor: "host"; network: { corsProxy: string; routes: { host: string; via: "cors-proxy" }[] } } {
 	const origin = new URL(options.origin ?? DEFAULT_ORIGIN).origin;

@@ -145,6 +145,37 @@ test("refused: the action says why and opens a copy next", async ({ page, contex
   await expect(action).toHaveAttribute("title", /may not open WebCode on its pod/);
 });
 
+test("closed: WebCode's tab closed before it attached leaves the action on the pod, to try again", async ({ page, context }) => {
+  // (the attach page, stood in for, says what WebCode's says when its tab goes: the SDK's ECANCELED)
+  await context.route(WEBCODE + "embed/attach.html?*", (route) => route.fulfill({
+    contentType: "text/html",
+    body: "<script>addEventListener('message', (e) => { e.ports[0]?.close(); opener.postMessage({ type: 'webcode-attach-result', error: 'closed', code: 'ECANCELED' }, e.origin); });"
+      + " opener.postMessage({ type: 'webcode-attach-ready', version: 1, features: ['pod.attach', 'github'] }, '*');</script>",
+  }));
+  const action = await sessionAction(page);
+  await expect(action).toHaveText("Open in WebCode");
+  const tab = context.waitForEvent("page");
+  await action.click();
+  await (await tab).waitForLoadState();
+  await expect(action).toHaveAttribute("title", /WebCode's tab was closed before it opened/);
+  await expect(action).toHaveText("Open in WebCode");
+});
+
+test("production WebCode: its attach page, on its own origin (partition shared), refuses this page's origin (EACCES): a copy next", async ({ page, context }) => {
+  // (WebCode at https://code.webpod.top, as deployed: it takes pods from the origins its deployment lists, which the
+  // dev server's is not; with WEBDSH_URL, a deployment's that it lists, it attaches instead)
+  test.skip(!process.env.WEBDSH_E2E_PRODUCTION_WEBCODE, "WEBDSH_E2E_PRODUCTION_WEBCODE: against https://code.webpod.top");
+  const action = await sessionAction(page);
+  await expect(action).toHaveText("Open in WebCode");
+  const tab = context.waitForEvent("page");
+  await action.click();
+  const webcode = await tab;
+  await webcode.waitForLoadState();
+  expect(new URL(webcode.url()).origin).toBe("https://code.webpod.top");
+  await expect(action).toHaveAttribute("title", /WebCode does not take this site's pods/, { timeout: 60_000 });
+  await expect(action).toHaveText("Open a copy in WebCode");
+});
+
 test("signed in to GitHub: the account goes with the share to WebCode's attach page", async ({ page, context }) => {
   // (the account goes into the vault through the page's own module, which only the dev server serves)
   test.skip(!!process.env.WEBDSH_URL, "against the dev server only");

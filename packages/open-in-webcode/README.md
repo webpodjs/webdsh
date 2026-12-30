@@ -2,7 +2,16 @@
 
 "Open in WebCode" in the Session header: opens the Session's folder in [WebCode](https://github.com/webpodjs/webcode) at `https://code.webpod.top`, on the page's own pod where it can, as a copy otherwise.
 
-- **On the page's pod** (Chromium, with WebPod 0.8.0 in the page): WebCode opens in a tab of its own and attaches to a share of the page's pod (`@webpodjs/webcode-sdk` `openOnPod({ folder }, pod)`, WebPod's `pod.share()`). It works on the same files as the Session, so changes on either side show on the other. WebCode starts its own server and terminals in the pod, and they end when the tab or the page goes. WebCode takes pods only from the origins its deployment lists (`https://dsh.webpod.top` by default). If it cannot attach (an older WebCode, another origin, no answer), the action says why and opens a copy at the next click.
+- **On the page's pod** (Chromium, with WebPod 0.8.0 in the page): WebCode opens in a tab of its own and attaches to a share of the page's pod (`@webpodjs/webcode-sdk` 0.5 `openOnPod({ folder }, pod, { partition: "shared" })`, WebPod's `pod.share()`). It works on the same files as the Session, so changes on either side show on the other. WebCode starts its own server and terminals in the pod, and they end when the tab or the page goes. The tab is WebCode's own origin (`partition: "shared"`), with the user's own settings and extensions, not a site's partition of WebCode: WebCode takes pods there only from the origins its deployment lists (`https://dsh.webpod.top` by default).
+- **When it cannot attach**, the action says why, by the SDK's error code:
+
+  | Code | Why | Next click |
+  |---|---|---|
+  | `ECANCELED` | WebCode's tab was closed before it attached | WebCode on the pod again |
+  | `EPERM` | the user chose Cancel in WebCode | WebCode on the pod again |
+  | `EACCES` | WebCode's deployment does not take this site's pods | a copy |
+  | `ETIMEDOUT` | WebCode's tab did not answer | a copy |
+  | `ENOSYS`, others | an older WebCode, or another failure (its message) | a copy |
 - **A copy, in Chromium** (a WebPod that cannot share its pod, or after a failed attach): the folder is copied from the pod's files and handed to WebCode's handoff page (`@webpodjs/webcode-sdk` `open({ files })`), which asks the user before it imports them into a new folder of their own pod.
 - **Other browsers** cannot hand files or the pod to a tab of WebCode (the page's isolation, `Cross-Origin-Opener-Policy: same-origin`, cuts it off from the tabs it opens), so the action clones the folder's `origin` remote there (`?repo=`); a folder without one cannot be opened.
 
