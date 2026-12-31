@@ -64,6 +64,9 @@ test("EXEC_ORIGINS: spaces or commas", () => {
   assert.deepEqual(originsOf("https://a.example, https://b.example  https://c.example"), ["https://a.example", "https://b.example", "https://c.example"]);
   assert.deepEqual(originsOf(undefined), []);
   assert.match(pageCsp([]), /frame-src https:\/\/\*\.webpodsandbox\.top;/);
+  // (a tab of a site's partition: the previews, not the execution origins)
+  assert.match(pageCsp(["https://webpodexec.top"], false, false), /frame-src https:\/\/\*\.webpodsandbox\.top;/);
+  assert.doesNotMatch(pageCsp(["https://webpodexec.top"], false, false), /webpodexec/);
 });
 
 const HOST = "dsh.webpod.top";
@@ -132,16 +135,16 @@ test("a tab of a site's partition: no COOP (it keeps its opener), never framed",
     assert.equal(r.headers.get("Cross-Origin-Resource-Policy"), "same-origin");
     assert.equal(r.headers.get("Permissions-Policy"), "storage-access=()");
     assert.match(r.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
-    // (no frames: not the execution origins, whose storage there would be the user's own pods', nor previews)
-    assert.match(r.headers.get("Content-Security-Policy"), /frame-src 'none'/);
-    assert.doesNotMatch(r.headers.get("Content-Security-Policy"), /webpodexec|webpodsandbox/);
+    // (previews only: not the execution origins, whose storage there would be one for all sites' tabs)
+    for (const policy of r.headers.get("Content-Security-Policy").split(",")) assert.match(policy, /frame-src https:\/\/\*\.webpodsandbox\.top;/, policy);
+    assert.doesNotMatch(r.headers.get("Content-Security-Policy"), /webpodexec/);
   }
   assert.match((await at(P, "/?embed=1", { "User-Agent": CHROME, ...IFRAME })).headers.get("Content-Security-Policy"), /frame-src https:\/\/webpodexec\.top/);
 });
 
-test("on a site's partition, every response but the embed's page frames nothing: a top-level ?embed=1, sign-in, the proxy, errors", async () => {
+test("on a site's partition, every response but the embed's page frames previews only: a top-level ?embed=1, sign-in, the proxy, errors", async () => {
   const partition = P;
-  const framesNothing = (r) => r.headers.get("Content-Security-Policy").split(",").some((p) => /frame-src 'none'/.test(p) || /default-src 'none'/.test(p));
+  const framesPreviewsOnly = (r) => r.headers.get("Content-Security-Policy").split(",").some((p) => /frame-src https:\/\/\*\.webpodsandbox\.top;/.test(p));
   for (const [path, headers, method] of [
     ["/?embed=1", { "User-Agent": CHROME, "Sec-Fetch-Dest": "document" }],
     ["/?embed=1&attach=1", { "User-Agent": CHROME }],
@@ -154,8 +157,8 @@ test("on a site's partition, every response but the embed's page frames nothing:
   ]) {
     const r = await at(partition, path, headers, method);
     assert.ok(r.headers.get("Content-Security-Policy"), path);
-    assert.ok(framesNothing(r), path + " " + r.status + ": " + r.headers.get("Content-Security-Policy"));
-    assert.doesNotMatch(r.headers.get("Content-Security-Policy"), /frame-src https:/, path);
+    assert.ok(framesPreviewsOnly(r), path + " " + r.status + ": " + r.headers.get("Content-Security-Policy"));
+    assert.doesNotMatch(r.headers.get("Content-Security-Policy"), /webpodexec|exec\.webpod/, path);
   }
   // WebDSH's own host: as before (its page frames the execution origins).
   assert.match((await at(HOST, "/", { "User-Agent": CHROME })).headers.get("Content-Security-Policy"), /frame-src https:\/\/webpodexec\.top/);

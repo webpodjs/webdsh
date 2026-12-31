@@ -3,10 +3,11 @@
 // as the desktop app's protocol handler forwards them to its Host. Everything else goes to the network.
 const HOST_PATH = /^\/(?:api|plugins|connect|open-in-app|inspector)(?:\/|$)/;
 // A site's partition of WebDSH (<key>-<host>, <key>.localhost: src/embedMode.ts) runs on that site's pod, whose Host
-// answers these paths: no document of theirs frames anything (a frame of the execution origin in a tab of the
-// partition, a page of webpod.top's site, would be in the user's own pods' storage), as the Worker says of its page.
+// answers these paths: no document of theirs frames anything but previews (a frame of the execution origin in a tab
+// of the partition, a page of the partitions' one site, would be in one storage partition for all sites' tabs), as the
+// Worker says of its page.
 const PARTITION = /^[0-9a-f]{16}[.-]/.test(self.location.hostname);
-const PARTITION_CSP = "frame-src 'none'; object-src 'none'";
+const PARTITION_CSP = "frame-src https://*.webpodsandbox.top; object-src 'none'";
 
 /** A response this worker makes: on a partition's host, with PARTITION_CSP (whatever made it: the Host, or an error). */
 function respond(body, init) {
