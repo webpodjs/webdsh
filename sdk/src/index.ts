@@ -65,8 +65,8 @@ export interface Provision {
 	readonly profile?: ProfileOptions;
 	/**
 	 * Plugin packages installed into the profile (its node_modules) before the Host starts. Each must carry what it
-	 * needs: dependencies other than DSH's own are not installed. In a tab (`openOnPod`), Host plugins only: one with a
-	 * Client half (`dsh.client`, a `./client` export) fails the attach with an `EmbedError` of code `EINVAL`.
+	 * needs: dependencies other than DSH's own are not installed. Their Client halves run in WebDSH's page, the tab's
+	 * (`openOnPod`) too.
 	 */
 	readonly plugins?: readonly PluginSource[];
 	/**
@@ -399,8 +399,8 @@ export async function embed(element: HTMLElement | string, options: EmbedOptions
  * Opens WebDSH in a tab of its own on `pod`, a pod of this page, shared with `WEBDSH_ALLOW`. The tab is this site's
  * partition of WebDSH (`https://<key>-dsh.webpodapps.top`, as the deployment says: another site than WebDSH's own,
  * its own storage, apart from the user's WebDSH and other sites'),
- * which asks the user once before it attaches. The tab frames nothing (no previews in it), and `plugins` are Host
- * plugins only (`EINVAL` otherwise). Call it on a click (browsers open tabs on a user's gesture), from a page
+ * which asks the user once before it attaches. The tab frames previews only (the pod's, `pod.net.expose` in the
+ * tab), never an execution origin; `plugins` run there, their Client halves too. Call it on a click (browsers open tabs on a user's gesture), from a page
  * whose Cross-Origin-Opener-Policy keeps its opener for the tab (not `same-origin`; in Chromium,
  * Document-Isolation-Policy isolates a page and keeps it). Resolves once WebDSH has attached; when the tab loads again,
  * it attaches again, on a new share.

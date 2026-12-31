@@ -8,8 +8,8 @@
 // - a tab of the site's partition (<key>-<WebDSH's host>; here <key>.localhost): the user is asked first, then it attaches.
 // - another site's frame in the site's page cannot drive the site's partition: its connection is refused.
 // - in a page whose top level is of WebDSH's own site (webpod.top's), an embed does not start.
-// - a tab takes Host plugins only, frames nothing (no execution origin: its storage there would be the user's own
-//   pods'), and keeps no vault but its partition's.
+// - a tab takes the site's plugins, Client halves too, frames previews only (no execution origin: its storage there
+//   would be one for all sites' tabs), shows a preview of the site's pod, and keeps no vault but its partition's.
 //
 // Served as deployed for Chromium (embed.ts, deploy/src/worker.js): the embedding page and WebDSH's are isolated by
 // Document-Isolation-Policy rather than COOP (the dev server sends COOP and COEP), the embed is a cross-origin resource.
@@ -58,8 +58,8 @@ async function asDeployed(context: BrowserContext) {
     headers["cross-origin-embedder-policy"] = "require-corp";
     headers["document-isolation-policy"] = "isolate-and-require-corp";
     if (url.searchParams.get("embed") === "1" || url.pathname === "/e2e/embedder.html") headers["cross-origin-resource-policy"] = "cross-origin";
-    // (a tab of a site's partition frames nothing: deploy/src/worker.js)
-    else if (/^[0-9a-f]{16}\.localhost$/.test(url.hostname)) headers["content-security-policy"] = "frame-src 'none'";
+    // (a tab of a site's partition frames previews only: deploy/src/worker.js)
+    else if (/^[0-9a-f]{16}\.localhost$/.test(url.hostname)) headers["content-security-policy"] = "frame-src https://*.webpodsandbox.top";
     await route.fulfill({ response, headers });
   });
 }
@@ -168,29 +168,43 @@ test("a tab of the site's partition: the user is asked first, then it attaches t
     document.body.append(iframe);
   }));
   expect(framed).toBe("refused: frame-src");
-  // Nor a page of the site's Host (its paths, which the service worker answers from the site's pod).
+  // Nor a page of the site's Host (its paths, which the service worker answers from the site's pod): previews only.
   const fromHost = await site.goto("http://" + key(EMBEDDER) + ".localhost:8090/api/webdsh-no-such-page");
   expect(fromHost?.fromServiceWorker()).toBe(true);
-  expect(fromHost?.headers()["content-security-policy"]).toContain("frame-src 'none'");
+  expect(fromHost?.headers()["content-security-policy"]).toContain("frame-src https://*.webpodsandbox.top;");
 });
 
-test("a tab of the site's partition takes Host plugins only: one with a Client half is refused", async ({ page, context }) => {
+test("a tab of the site's partition takes the site's plugins, Client halves too, and shows a preview of the site's pod", async ({ page, context }) => {
   test.setTimeout(300_000);
   await embedder(page);
   await evaluate(page, "embedderPod");
   const tab = context.waitForEvent("page");
   const opened = evaluate(page, "embedderOpenOnPod", {
-    plugins: [{ name: "acme-client", files: { "package.json": JSON.stringify({ name: "acme-client", version: "1.0.0", exports: { ".": "./index.js", "./client": "./client.js" }, dsh: { client: { platform: "web" } } }), "index.js": "", "client.js": "alert(1)" } }],
+    plugins: [{ name: "acme-client", files: { "package.json": JSON.stringify({ name: "acme-client", version: "1.0.0", exports: { ".": "./index.js", "./client": "./client.js" }, dsh: { client: { platform: "web" } } }), "index.js": "", "client.js": "" } }],
   });
   const site = await tab;
   await site.waitForURL((url) => url.host === key(EMBEDDER) + ".localhost:8090");
   await site.getByRole("dialog").filter({ hasText: "127.0.0.1:8090" }).getByRole("button", { name: /^(?:Open|打开)$/ }).click();
-  expect(await opened).toBe("EINVAL");
+  expect(await opened).toBe(true);
   const installed = await page.evaluate(async () => {
     const pod = await (globalThis as unknown as { embedderPod: () => Promise<any> }).embedderPod();
     return pod.fs.stat("/root/.dsh/profiles/webdsh/node_modules/acme-client/package.json").then(() => true, () => false);
   });
-  expect(installed).toBe(false);
+  expect(installed).toBe(true);
+  // A web server of the site's pod, exposed from the tab (its relay is the tab's own) and framed there.
+  const shown = await site.evaluate(async () => {
+    const pod = await (globalThis as unknown as { __WEBDSH__: { pod: Promise<any> } }).__WEBDSH__.pod;
+    pod.spawn("node", ["-e", "require('http').createServer((q, s) => s.end('preview of the pod')).listen(8123, '127.0.0.1')"]);
+    for (let i = 0; i < 100 && !(await pod.net.listening()).some((l: { port: number }) => l.port === 8123); i++) await new Promise((r) => setTimeout(r, 200));
+    const url: string = await pod.net.expose(8123);
+    const iframe = document.createElement("iframe");
+    iframe.id = "e2e-preview";
+    iframe.src = url;
+    document.body.append(iframe);
+    return url;
+  });
+  expect(new URL(shown).hostname).toMatch(/\.webpodsandbox\.top$/);
+  await expect(site.frameLocator("#e2e-preview").getByText("preview of the pod")).toBeVisible({ timeout: 60_000 });
 });
 
 test("another site's frame in the site's page: its connection to the site's partition is refused", async ({ page }) => {

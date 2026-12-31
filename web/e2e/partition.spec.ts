@@ -1,7 +1,7 @@
-// No document of a site's partition of WebDSH frames anything but the embed's page (deploy/src/worker.js,
-// public/webdsh-sw.js, docs/embedding.md): a tab of a partition is a page of webpod.top's site, as WebDSH's own, where a
-// frame of WebPod's execution origin would be in the storage partition of the user's own pods, and a script in it can
-// open any URL of its origin. Each case opens a document of the partition and tries to frame the execution origin.
+// No document of a site's partition of WebDSH frames anything but previews, but the embed's page (deploy/src/worker.js,
+// public/webdsh-sw.js, docs/embedding.md): a tab of a partition is a page of the partitions' one site, where a frame of
+// WebPod's execution origin would be in one storage partition for all sites' tabs, and a script in it can open any URL
+// of its origin. Each case opens a document of the partition and tries to frame the execution origin.
 //
 // - a top-level ?embed=1 (the embed's headers are an iframe's only), and a sign-in route's answer: with
 //   WEBDSH_E2E_WORKER, the site's Worker as `wrangler dev` serves it (deploy/: build.sh, then
@@ -39,7 +39,7 @@ function framesExecutionOrigin(page: Page) {
   }));
 }
 
-test("a top-level ?embed=1 that a tab opens is a tab: it frames nothing", async ({ page, context }) => {
+test("a top-level ?embed=1 that a tab opens is a tab: it frames no execution origin", async ({ page, context }) => {
   test.skip(!WORKER, "WEBDSH_E2E_WORKER (wrangler dev)");
   await page.goto(PARTITION + "/?attach=1");
   const popup = context.waitForEvent("page");
@@ -49,14 +49,14 @@ test("a top-level ?embed=1 that a tab opens is a tab: it frames nothing", async 
   expect(await framesExecutionOrigin(opened)).toMatch(/^refused: (frame-src|default-src)$/);
 });
 
-test("the sign-in route's answer, opened in a tab of the partition: it frames nothing", async ({ page }) => {
+test("the sign-in route's answer, opened in a tab of the partition: it frames no execution origin", async ({ page }) => {
   test.skip(!WORKER, "WEBDSH_E2E_WORKER (wrangler dev)");
   const r = await page.goto(PARTITION + "/_auth/github/login/device/code");
   expect(r?.status()).toBe(405);
   expect(await framesExecutionOrigin(page)).toMatch(/^refused: (frame-src|default-src)$/);
 });
 
-test("the service worker's own answer (no page to reach the Host): it frames nothing", async ({ context }) => {
+test("the service worker's own answer (no page to reach the Host): it frames previews only", async ({ context }) => {
   const first = await context.newPage();
   await first.goto(PARTITION + "/?attach=1");
   await first.evaluate(() => navigator.serviceWorker.ready.then(() => true));
@@ -65,6 +65,6 @@ test("the service worker's own answer (no page to reach the Host): it frames not
   const r = await page.goto(PARTITION + "/api/webdsh-no-page");
   expect(r?.fromServiceWorker()).toBe(true);
   expect(r?.status()).toBe(503);
-  expect(r?.headers()["content-security-policy"]).toContain("frame-src 'none'");
+  expect(r?.headers()["content-security-policy"]).toContain("frame-src https://*.webpodsandbox.top;");
   expect(await framesExecutionOrigin(page)).toBe("refused: frame-src");
 });

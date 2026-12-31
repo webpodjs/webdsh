@@ -80,14 +80,17 @@ export function pageKind(url, host, dest, domain) {
   return u.searchParams.get("embed") === "1" && dest === "iframe" ? "embed" : "site";
 }
 
+/** The previews' origins (`pod.net.expose`: the SDK's preview relay, a random host of its own for each page). */
+const PREVIEWS = "https://*.webpodsandbox.top";
+
 /**
- * What every response on a host of a site's partition has but the embed's page (`pageHeaders`): no frames, no
- * plugins. A second line: the partitions are on another site than WebDSH's own (PARTITION_DOMAIN), but all sites'
- * tabs are pages of that one site, where a frame of the execution origin would be in one storage partition for all of
- * them; a script in one can open any URL of its origin.
+ * What every response on a host of a site's partition has but the embed's page (`pageHeaders`): no frames but
+ * previews, no plugins. A second line: the partitions are on another site than WebDSH's own (PARTITION_DOMAIN), but
+ * all sites' tabs are pages of that one site, where a frame of the execution origin would be in one storage partition
+ * for all of them; a script in one can open any URL of its origin. A preview's host is random, the tab's own.
  * (Not exported: a Worker's module exports nothing but handlers and functions.)
  */
-const PARTITION_CSP = "frame-src 'none'; object-src 'none'";
+const PARTITION_CSP = `frame-src ${PREVIEWS}; object-src 'none'`;
 
 /**
  * The page's Content Security Policy: its scripts and styles are its own (the web frontend's, the Host's plugin
@@ -96,11 +99,12 @@ const PARTITION_CSP = "frame-src 'none'; object-src 'none'";
  * GitHub's REST API (the GitHub plugin's repository list, read with the account's token); its
  * frames are the execution
  * origins (`origins`: EXEC_ORIGINS) and the previews; no site frames it, but any site frames an embed (`framed`).
- * No frames at all (`frames` false) in a tab of a site's partition, a second line to the partitions' own site: all
- * sites' tabs are pages of that site, where a frame of the execution origin (or in a preview there) would be in one
- * storage partition for all of them; and the tab needs none (it boots no pod: it attaches to the site's).
+ * Previews only (`executionOrigins` false) in a tab of a site's partition, a second line to the partitions' own site:
+ * all sites' tabs are pages of that site, where a frame of the execution origin would be in one storage partition for
+ * all of them; and the tab needs none (it boots no pod: it attaches to the site's). A preview's host is random, of the
+ * tab's own exposure (its id kept in the tab's storage): no other site's tab frames it.
  */
-export function pageCsp(origins, framed = false, frames = true) {
+export function pageCsp(origins, framed = false, executionOrigins = true) {
   return [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
@@ -109,7 +113,7 @@ export function pageCsp(origins, framed = false, frames = true) {
     "font-src 'self' data:",
     "connect-src 'self' https://api.github.com",
     "worker-src 'self' blob:",
-    frames ? `frame-src ${[...origins, "https://*.webpodsandbox.top"].join(" ")}` : "frame-src 'none'",
+    `frame-src ${[...(executionOrigins ? origins : []), PREVIEWS].join(" ")}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -160,7 +164,7 @@ function withCsp(response, csp) {
 export default {
   async fetch(req, env) {
     const response = await answer(req, env);
-    // (on a site's partition, every response the Worker makes frames nothing, but the embed's page: it has its own)
+    // (on a site's partition, every response the Worker makes frames previews only, but the embed's page: it has its own)
     const url = new URL(req.url);
     if (!isPartitionHost(url.hostname, env?.HOST, env?.PARTITION_DOMAIN)) return response;
     const embedPage = response.ok && (url.pathname === "/" || url.pathname === "/index.html") && pageKind(req.url, env?.HOST, req.headers.get("Sec-Fetch-Dest"), env?.PARTITION_DOMAIN) === "embed";

@@ -5,20 +5,20 @@
 const TEXT = {
 	en: {
 		ask: (site: string) => site + " wants to open WebDSH on its pod.",
-		detail: "WebDSH runs its agent in that site's pod. The site can read the files, the sessions and the API keys you enter here; your own WebDSH stays apart.",
+		detail: "WebDSH runs its agent in that site's pod, and the site's plugins in this tab. The site can read the files, the sessions and the API keys you enter here, and change what this tab shows; your own WebDSH stays apart.",
 		allow: "Open",
 		deny: "Cancel",
 		denied: "The user did not allow it",
-		onPod: (site: string) => "On " + site + "'s pod: keys entered here are within its reach.",
+		onPod: (site: string) => "On " + site + "'s pod: its plugins run here, and keys entered here are within its reach.",
 		close: "Dismiss",
 	},
 	zh: {
 		ask: (site: string) => site + " 想在它的 Pod 上打开 WebDSH。",
-		detail: "WebDSH 将在该站点的 Pod 中运行 agent。该站点可以读取这里的文件、会话以及你在此输入的 API 密钥；你自己的 WebDSH 不受影响。",
+		detail: "WebDSH 将在该站点的 Pod 中运行 agent，并在此标签页中运行该站点的插件。该站点可以读取这里的文件、会话以及你在此输入的 API 密钥，也可以改变此标签页显示的内容；你自己的 WebDSH 不受影响。",
 		allow: "打开",
 		deny: "取消",
 		denied: "用户未允许",
-		onPod: (site: string) => "运行在 " + site + " 的 Pod 上：在此输入的密钥对该站点可见。",
+		onPod: (site: string) => "运行在 " + site + " 的 Pod 上：该站点的插件在此运行，在此输入的密钥对该站点可见。",
 		close: "关闭",
 	},
 };

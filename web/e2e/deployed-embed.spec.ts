@@ -163,7 +163,7 @@ test("another site's frame in the site's page: its connection to the site's part
   expect(await evaluate(other, "embedderForeignConnect", partition(SITE) + "/?embed=1&provision=1")).toBe("EACCES");
 });
 
-test("a tab of the site's partition: asks, attaches, and frames nothing", async ({ page, context }) => {
+test("a tab of the site's partition: asks, attaches, and frames no execution origin", async ({ page, context }) => {
   test.setTimeout(300_000);
   await site(page);
   await evaluate(page, "embedderPod");

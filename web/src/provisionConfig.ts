@@ -100,14 +100,3 @@ export async function matchesIntegrity(data: Uint8Array, integrity: string): Pro
 	const name = algo === "sha256" ? "SHA-256" : algo === "sha384" ? "SHA-384" : algo === "sha512" ? "SHA-512" : undefined;
 	return !!name && (await sha(name, data)) === expected;
 }
-
-/**
- * Whether a package has a Client half: browser code DSH's Client loads (its manifest's `dsh.client`, as WebDSH's own
- * plugins declare it, or a `./client` export).
- */
-export function hasClientHalf(pkg: Record<string, unknown>): boolean {
-	const dsh = pkg.dsh as Record<string, unknown> | undefined;
-	if (dsh && typeof dsh === "object" && dsh.client !== undefined) return true;
-	const exports = pkg.exports;
-	return !!exports && typeof exports === "object" && Object.keys(exports).some((k) => k === "./client" || k.startsWith("./client/"));
-}
